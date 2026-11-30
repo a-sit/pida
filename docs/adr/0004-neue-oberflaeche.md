@@ -3968,3 +3968,36 @@ nicht intuitiv. Ersetzt die Bedienelemente aus Nachtrag 9; die Ereignisse des Ke
 
 Tests: `features/stack/stack.test.tsx`, `features/batch/batch.test.tsx`, `app/multi.test.tsx`,
 `styles/mobile-css.test.ts`.
+
+### Nachtrag 33 (30.11.2026): Die Stapelübersicht als Liste entfällt – eine Kartenansicht für alles
+
+Anlass (Rückmeldung des Auftraggebers nach Nachtrag 32): Neben dem Umschalter gab es weiter die alte Stapelübersicht
+(Liste). Zwei Übersichten für dasselbe sind eine zu viel. Die Zustände und Ereignisse des Kerns bleiben unverändert
+(`StepView::Batch`, `start_batch`, `remove_from_batch`, `set_batch_auto_position` …); geändert ist nur die Oberfläche.
+
+- **Eine Ansicht, zwei Lagen** (`features/batch/BatchView.tsx`, `mode`): Karten je Dokument (erste Seite, Name, Seiten ·
+  Größe, Status mit Detail, „Technische Details“ bei Fehlern, „Prüfen“ bei Analysewarnung, Papierkorb), Karte „Neu“,
+  darunter Schätzung, Speicherort, Datenschutz-Kurzhinweis, „Für diesen Stapel automatisch positionieren“, Konto-Chip
+  und „Alle signieren (n)“.
+  - `overlay`: der Umschalter über dem Arbeitsbereich (Zähler, „Alle n Dokumente im Stapel“ unter „Signieren“,
+    ⌘/Strg+B, Palette). Er hat damit alle Funktionen; „Stapelübersicht“ als Knopf entfällt.
+  - `page`: ohne offenes Dokument – während des Laufs (Fortschritt k/n, die Stapelkarte liegt darüber), danach mit der
+    Zusammenfassung („3 von 4 signiert“, Speicherort, „Im Ordner zeigen“, „Neuer Stapel“), und wenn sich kein Dokument
+    öffnen lässt bzw. das offene geschlossen wurde.
+- **Was der Kern nur ohne offenes Dokument annimmt** (Entfernen, automatische Positionierung), sendet der Umschalter über
+  `inOverview` der Shell: `back_to_batch`, das Ereignis, `open_batch_item` – die Kartenansicht dazwischen bleibt
+  unsichtbar. Wird das offene Dokument entfernt, geht es mit dem nächsten weiter, das sich öffnen lässt.
+- **„Alle signieren“ im Umschalter** führt in die Seitenlage und löst dort aus (A1 bleibt; Signiermittel, Ordnerwahl und
+  vorhandene Dateien fragen dort wie bisher `SignerChip` und `StartBatchDialog`). Der Lauf selbst und die
+  Zusammenfassung brauchen im Kern weiterhin den Zustand ohne offenes Dokument.
+- **Mehrere PDFs auf einmal bzw. „Weiter bearbeiten“ eines geparkten Stapels:** Kommt der Stapel von der Startseite
+  bzw. aus dem Laden, öffnet die Shell gleich das erste Dokument, das sich öffnen lässt; der Zähler „1 von n“ zeigt den
+  Stapel. Solange die Voranalyse läuft, stehen kurz die Karten („Wird geprüft“). Startet die App schon mit einem
+  Stapel, bleibt die Kartenansicht stehen.
+- **Runder Plus-Knopf** nur noch im Arbeitsbereich; in der Kartenansicht fügt die Karte „Neu“ hinzu (Zugriffstaste wie
+  bisher).
+- Entfallen: die Zeilenliste samt Stilen, „Stapelübersicht“ im Umschalter, der Textknopf „Entfernen“ abgelehnter
+  Einträge (jetzt der Papierkorb jeder Karte).
+
+Tests: `features/batch/batch.test.tsx`, `features/stack/stack.test.tsx`, `features/start/parked.test.tsx`,
+`app/home.test.tsx`, `app/multi.test.tsx`, `app/RealCoreBatch.test.tsx`, `styles/mobile-css.test.ts`.

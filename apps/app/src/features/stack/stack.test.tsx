@@ -5,7 +5,7 @@
  * Stapel“/„Zurück zum Stapel“, „Dokument wechseln“) und ⌘/Strg+B samt Kürzelübersicht. Was aus den Ereignissen
  * folgt, entscheidet der Kern – die Oberfläche sendet nur `open_files { mode }`, `back_to_batch`, `open_batch_item`.
  */
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { UiEvent } from '../../core/types';
 import { expectNoAxeViolations } from '../../test/a11y';
@@ -97,23 +97,28 @@ describe('Runder Plus-Knopf „PDF hinzufügen“', () => {
     const after = await mock.view();
     expect(after.document?.placement).toEqual(placed);
     expect(after.batch?.items.map((i) => i.name)).toEqual(['Vertrag.pdf', 'Angebot.pdf', 'Auftrag.pdf']);
-    // unter „Signieren“ öffnet „Alle 3 Dokumente im Stapel“ den Umschalter; die Übersicht bleibt von dort erreichbar
+    // unter „Signieren“ öffnet „Alle 3 Dokumente im Stapel“ den Umschalter mit allen dreien
     expect(screen.queryByRole('button', { name: 'Zurück zum Stapel' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Alle 3 Dokumente im Stapel' }));
-    await user.click(within(await screen.findByRole('dialog', { name: 'Dokumente im Stapel' })).getByRole('button', { name: 'Stapelübersicht' }));
-    expect(await screen.findByRole('heading', { level: 1, name: '3 Dokumente' })).toBeInTheDocument();
-    const list = screen.getByRole('list', { name: 'Dokumente im Stapel' });
-    const row = within(list)
-      .getAllByRole('listitem', { hidden: true })
-      .find((r) => within(r).queryByText('Vertrag.pdf'));
-    expect(row).toBeDefined();
-    expect(within(row as HTMLElement).getAllByText(/selbst platziert/).length).toBeGreaterThan(0);
+    const list = within(await screen.findByRole('dialog', { name: 'Dokumente im Stapel' })).getByRole('list', { name: 'Dokumente im Stapel' });
+    expect(within(list).getByRole('button', { name: 'Vertrag.pdf, geöffnet' })).toBeInTheDocument();
     expect(within(list).getByText('Angebot.pdf')).toBeInTheDocument();
     expect(within(list).getByText('Auftrag.pdf')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    // ohne offenes Dokument (hier: Ereignis des Kerns) dieselben Karten als Seite, mit dem Plan des Eintrags
+    await act(async () => {
+      await mock.dispatch({ type: 'back_to_batch' });
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: '3 Dokumente' })).toBeInTheDocument();
+    const page = screen.getByRole('list', { name: 'Dokumente im Stapel' });
+    const row = within(page)
+      .getAllByRole('listitem', { hidden: true })
+      .find((r) => within(r).queryByText('Vertrag.pdf'));
+    expect(within(row as HTMLElement).getAllByText(/selbst platziert/).length).toBeGreaterThan(0);
     expect(opened(mock.dispatched)).toEqual([{ type: 'open_files', paths: [`${DIR}/Angebot.pdf`, `${DIR}/Auftrag.pdf`], mode: 'add' }]);
     expect(sessions(mock.dispatched)).toEqual([]);
-    // auch die Stapelübersicht hat genau diesen Knopf
-    expect(screen.getByRole('button', { name: 'PDF hinzufügen' })).toHaveClass('add-fab');
+    // dort fügt die Karte „Neu“ hinzu (kein zweiter Knopf)
+    expect(screen.getAllByRole('button', { name: 'PDF hinzufügen' })).toHaveLength(1);
     await expectNoAxeViolations();
   });
 
@@ -191,16 +196,24 @@ describe('Umschalter mit Vorschauen', () => {
     const current = within(dialog).getByRole('button', { name: 'Vertrag.pdf, geöffnet' });
     expect(current).toHaveAttribute('aria-current', 'true');
     await waitFor(() => expect(current).toHaveFocus());
-    expect(within(dialog).getByRole('button', { name: 'Scan.pdf, Abgelehnt' })).toBeDisabled();
-    expect(within(dialog).getByRole('list')).toHaveTextContent('Positioniert');
+    // abgelehnt: kein Knopf, nur Status und Grund
+    expect(within(dialog).queryByRole('button', { name: /Scan\.pdf“ öffnen/ })).not.toBeInTheDocument();
+    const list = within(dialog).getByRole('list', { name: 'Dokumente im Stapel' });
+    expect(list).toHaveTextContent('Abgelehnt');
+    expect(list).toHaveTextContent('Positioniert');
+    // dieselben Angaben wie ohne offenes Dokument: Schätzung, Speicherort, Signiermittel, „Alle signieren“
+    expect(within(dialog).getByTestId('batch-estimate')).toHaveTextContent('3 Dokumente · 1 Anmeldung · 3 Bestätigungen');
+    expect(within(dialog).getByTestId('batch-output')).toBeInTheDocument();
+    expect(within(dialog).getByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Alle signieren (3)' })).toBeEnabled();
     await expectNoAxeViolations();
-    // ← überspringt die deaktivierte Karte, → geht bis „Neu“
+    // ← überspringt die Karte ohne Knopf, → geht bis „Neu“
     await user.keyboard('{ArrowLeft}');
-    expect(within(dialog).getByRole('button', { name: 'Auftrag.pdf öffnen' })).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: '„Auftrag.pdf“ öffnen und positionieren' })).toHaveFocus();
     await user.keyboard('{Home}');
-    expect(within(dialog).getByRole('button', { name: 'Angebot.pdf öffnen' })).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: '„Angebot.pdf“ öffnen und positionieren' })).toHaveFocus();
     await user.keyboard('{End}');
-    expect(within(dialog).getByRole('button', { name: 'Weitere PDFs hinzufügen' })).toHaveFocus();
+    expect(within(dialog).getByRole('button', { name: 'PDF hinzufügen' })).toHaveFocus();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dokumente im Stapel' })).not.toBeInTheDocument());
     expect(nav(mock.dispatched)).toEqual([]);
@@ -211,33 +224,50 @@ describe('Umschalter mit Vorschauen', () => {
     await waitFor(() => expect(again).not.toBeInTheDocument());
   });
 
-  it('das offene Dokument wählen schließt nur; „Neu“ fügt hinzu; „Stapelübersicht“ führt zurück', async () => {
+  it('das offene Dokument wählen schließt nur; „Neu“ fügt hinzu', async () => {
     const { mock, user } = renderApp({ view: stackView() });
     let dialog = await open(user);
     await user.click(within(dialog).getByRole('button', { name: 'Vertrag.pdf, geöffnet' }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
     expect(nav(mock.dispatched)).toEqual([]);
     dialog = await open(user);
-    await user.click(within(dialog).getByRole('button', { name: 'Weitere PDFs hinzufügen' }));
+    await user.click(within(dialog).getByRole('button', { name: 'PDF hinzufügen' }));
     await waitFor(() => expect(lastEvent(mock)).toMatchObject({ type: 'open_files', mode: 'add' }));
     expect(mock.nativeCalls).toContain('pickFiles:multiple');
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
-    dialog = await open(user);
-    await user.click(within(dialog).getByRole('button', { name: 'Stapelübersicht' }));
-    await waitFor(() => expect(lastEvent(mock)).toEqual({ type: 'back_to_batch' }));
     expect(sessions(mock.dispatched)).toEqual([]);
   });
 
-  it('Mock-Kern: „Alle signieren“ führt in die Stapelübersicht und startet dort wie deren Knopf', async () => {
+  it('Entfernen und „automatisch positionieren“ aus dem Umschalter: zurück, Ereignis, Dokument wieder öffnen', async () => {
+    const { mock, user } = renderApp({ view: stackView() });
+    const stackEvents = () => mock.dispatched.filter((e) => e.type !== 'inspect_pages');
+    let dialog = await open(user);
+    await user.click(within(dialog).getByRole('button', { name: '„Angebot.pdf“ aus dem Stapel entfernen' }));
+    await waitFor(() => expect(stackEvents()).toEqual([{ type: 'back_to_batch' }, { type: 'remove_from_batch', doc: 1 }, { type: 'open_batch_item', doc: DOC.id }]));
+    // das offene Dokument entfernt: weiter mit dem nächsten, das sich öffnen lässt (hier das vorige, „Auftrag.pdf“)
+    mock.dispatched.length = 0;
+    dialog = (await screen.findByRole('dialog', { name: 'Dokumente im Stapel' }).catch(() => null)) ?? (await open(user));
+    await user.click(within(dialog).getByRole('button', { name: '„Vertrag.pdf“ aus dem Stapel entfernen' }));
+    await waitFor(() => expect(stackEvents()).toEqual([{ type: 'back_to_batch' }, { type: 'remove_from_batch', doc: DOC.id }, { type: 'open_batch_item', doc: 2 }]));
+    mock.dispatched.length = 0;
+    dialog = (await screen.findByRole('dialog', { name: 'Dokumente im Stapel' }).catch(() => null)) ?? (await open(user));
+    await user.click(within(dialog).getByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' }));
+    await waitFor(() =>
+      expect(stackEvents()).toEqual([{ type: 'back_to_batch' }, { type: 'set_batch_auto_position', enabled: true, replace_manual: false }, { type: 'open_batch_item', doc: DOC.id }]),
+    );
+    expect(sessions(mock.dispatched)).toEqual([]);
+  });
+
+  it('Mock-Kern: „Alle signieren“ löst ohne offenes Dokument aus – dieselbe Kartenansicht als Seite, Start wie gewohnt', async () => {
     const { mock, user } = renderApp({ scenario: 'contract', pickFilesResult: [`${DIR}/Angebot.pdf`, `${DIR}/Auftrag.pdf`] });
     await screen.findByRole('application', { name: 'Signaturblock' });
     await user.click(await fab());
     await user.click(await within(header()).findByRole('button', { name: /^Dokument 1 von 3/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
     expect(sessions(mock.dispatched)).toEqual([]);
-    await user.click(within(dialog).getByRole('button', { name: 'Alle signieren' }));
+    await user.click(within(dialog).getByRole('button', { name: /^Alle signieren \(3\)$/ }));
     expect(await screen.findByRole('heading', { level: 1, name: '3 Dokumente', hidden: true })).toBeInTheDocument();
-    // ohne gewähltes Signiermittel wie der Knopf der Übersicht: das Menü „Signieren mit“ – die Wahl dort startet (A1)
+    // ohne gewähltes Signiermittel: das Menü „Signieren mit“ – die Wahl dort startet (A1)
     expect(await screen.findByRole('menu')).toHaveTextContent('ID Austria');
     expect(sessions(mock.dispatched)).toEqual([]);
   });

@@ -167,8 +167,10 @@ describe('Mit dem Mock-Kern', () => {
     await screen.findByRole('region', { name: 'In Bearbeitung' });
     act(() => mock.simulateFileDrag({ type: 'drop', paths: ['/Users/demo/Angebot.pdf'], x: 1, y: 1 }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Zum Stapel hinzufügen' }));
-    const list = await screen.findByRole('list', { name: 'Dokumente im Stapel' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    // der Stapel öffnet sich im ersten Dokument (Nachtrag 33) – das geparkte mit seinem Plan
+    expect(await within(screen.getByRole('banner')).findByRole('button', { name: /^Dokument 1 von 2/ })).toBeInTheDocument();
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    expect((await mock.view()).document?.placement).toEqual(placed);
     const v = await mock.view();
     expect(v.batch?.items.map((i) => [i.name, i.position.kind])).toEqual([
       ['Vertrag.pdf', 'manual'],
@@ -185,12 +187,12 @@ describe('Mit dem Mock-Kern', () => {
     await screen.findByRole('region', { name: 'In Bearbeitung' });
     // die Shell sendet „Öffnen mit“ direkt an den Kern (ohne `mode`)
     await act(() => mock.dispatch({ type: 'open_files', paths: ['/Users/demo/Angebot.pdf'] }));
-    await screen.findByRole('list', { name: 'Dokumente im Stapel' });
+    expect(await within(screen.getByRole('banner')).findByRole('button', { name: /^Dokument 1 von 2/ })).toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(await screen.findByText('Das Dokument wurde zur offenen Arbeit hinzugefügt.')).toBeInTheDocument();
   });
 
-  it('Stapel (Nachtrag 13): Eintrag geöffnet und verschoben, „Weiter bearbeiten“ → Stapelübersicht mit seinem Plan, Fokus auf der Überschrift', async () => {
+  it('Stapel (Nachtrag 13): Eintrag geöffnet und verschoben, „Weiter bearbeiten“ → das Dokument mit seinem Plan', async () => {
     const { mock, user } = renderApp({ scenario: 'batch', settings: settings() });
     const list = await screen.findByRole('list', BATCH_LIST);
     await waitFor(() => expect(within(list).queryAllByText('Wird geprüft')).toHaveLength(0));
@@ -205,21 +207,17 @@ describe('Mit dem Mock-Kern', () => {
     expect(card()).toHaveTextContent('Pläne und Status der Dokumente bleiben erhalten.');
     expect(card()).not.toHaveTextContent('Angebot_2026-118.pdf');
     await user.click(within(card()).getByRole('button', { name: 'Weiter bearbeiten' }));
-    const back = await screen.findByRole('list', BATCH_LIST);
-    expect(screen.queryByRole('application', { name: 'Signaturblock' })).toBeNull();
-    const offer = row(back, 'Angebot_2026-118.pdf');
-    expect(within(offer).getByText('Positioniert')).toBeInTheDocument();
-    expect(within(offer).getByText('Seite 2, selbst platziert')).toBeInTheDocument();
-    expect(within(back).getAllByRole('listitem')).toHaveLength(4);
-    // Fokus und Titel wie beim Öffnen der Übersicht: die Überschrift wird vorgelesen
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: '4 Dokumente' })).toHaveFocus());
-    expect(document.title).toBe('PIDA – Stapel');
+    // weiter im ersten Dokument, das sich öffnen lässt – hier das verschobene, mit seiner Lage
+    expect(await within(screen.getByRole('banner')).findByRole('button', { name: /^Dokument 1 von 4/ })).toBeInTheDocument();
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    expect(document.title).toBe('PIDA – Arbeitsbereich');
     const v = await mock.view();
-    expect([v.parked, v.document, v.batch?.open_item]).toEqual([null, null, null]);
+    expect([v.parked, v.document?.doc.name, v.document?.origin]).toEqual([null, 'Angebot_2026-118.pdf', 'user']);
+    expect(v.batch?.items).toHaveLength(4);
     await expectNoAxeViolations();
   });
 
-  it('Einzeldokument mit wartendem Dokument (Nachtrag 13): „Stapel · 2 Dokumente“, „Weiter bearbeiten“ → Übersicht', async () => {
+  it('Einzeldokument mit wartendem Dokument (Nachtrag 13): „Stapel · 2 Dokumente“, „Weiter bearbeiten“ → erstes Dokument', async () => {
     const { mock, user } = renderApp({ scenario: 'contract', settings: settings() });
     await screen.findByRole('application', { name: 'Signaturblock' });
     // „Öffnen mit“ im Arbeitsbereich: das Dokument wartet
@@ -228,30 +226,28 @@ describe('Mit dem Mock-Kern', () => {
     await screen.findByRole('heading', START);
     expect(within(card()).getByRole('heading', { level: 2, name: 'Stapel · 2 Dokumente' })).toBeInTheDocument();
     await user.click(within(card()).getByRole('button', { name: 'Weiter bearbeiten' }));
-    const list = await screen.findByRole('list', BATCH_LIST);
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
-    expect(row(list, 'Vertrag.pdf')).toBeInTheDocument();
-    expect(row(list, 'Angebot.pdf')).toBeInTheDocument();
-    expect(screen.queryByRole('application', { name: 'Signaturblock' })).toBeNull();
+    expect(await within(screen.getByRole('banner')).findByRole('button', { name: /^Dokument 1 von 2/ })).toBeInTheDocument();
+    expect((await mock.view()).batch?.items.map((i) => i.name)).toEqual(['Vertrag.pdf', 'Angebot.pdf']);
   });
 
-  it('„Zum Stapel hinzufügen“ macht ein geparktes Einzeldokument zum Stapel: danach führt „Weiter bearbeiten“ zur Übersicht', async () => {
+  it('„Zum Stapel hinzufügen“ macht ein geparktes Einzeldokument zum Stapel: danach führt „Weiter bearbeiten“ in den Stapel', async () => {
     const { mock, user } = renderApp({ settings: settings(), pickFilesResult: ['/Users/demo/Vertrag.pdf'] });
     await user.click(await screen.findByRole('button', { name: 'PDF auswählen' }));
     await screen.findByRole('application', { name: 'Signaturblock' });
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Zur Startseite' }));
     act(() => mock.simulateFileDrag({ type: 'drop', paths: ['/Users/demo/Angebot.pdf'], x: 1, y: 1 }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Zum Stapel hinzufügen' }));
-    let list = await screen.findByRole('list', BATCH_LIST);
-    await waitFor(() => expect(within(list).queryAllByText('Wird geprüft')).toHaveLength(0));
-    await user.click(within(row(list, 'Angebot.pdf')).getByRole('button', { name: '„Angebot.pdf“ öffnen und positionieren' }));
+    // der Stapel öffnet sich im ersten Dokument; über den Zähler zum zweiten
+    const count = await within(screen.getByRole('banner')).findByRole('button', { name: /^Dokument 1 von 2/ });
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Nächstes Dokument' }));
+    expect(await within(screen.getByRole('banner')).findByRole('button', { name: /^Dokument 2 von 2/ })).toBeInTheDocument();
+    expect(count).not.toBeInTheDocument();
     await screen.findByRole('application', { name: 'Signaturblock' });
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Zur Startseite' }));
     expect(within(await screen.findByRole('region', { name: 'In Bearbeitung' })).getByRole('heading', { level: 2 })).toHaveTextContent('Stapel · 2 Dokumente');
     await user.click(within(card()).getByRole('button', { name: 'Weiter bearbeiten' }));
-    list = await screen.findByRole('list', BATCH_LIST);
-    expect(within(row(list, 'Vertrag.pdf')).getByText('Positioniert')).toBeInTheDocument();
-    expect(screen.queryByRole('application', { name: 'Signaturblock' })).toBeNull();
+    expect(await within(screen.getByRole('banner')).findByRole('button', { name: /^Dokument 1 von 2/ })).toBeInTheDocument();
+    expect((await mock.view()).document?.doc.name).toBe('Vertrag.pdf');
   });
 
   it('„Schließen“ verwirft die geparkte Arbeit: leere Startansicht', async () => {

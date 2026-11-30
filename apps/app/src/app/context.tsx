@@ -94,6 +94,12 @@ export interface AppContextValue {
    * zeigt die Shell nicht (`switching`).
    */
   switchDoc: (doc: DocId) => Promise<void>;
+  /**
+   * Ereignisse, die der Kern nur ohne offenes Dokument annimmt (Eintrag entfernen, automatische Positionierung des
+   * Stapels), aus dem Arbeitsbereich senden: zurück (`back_to_batch`), die Ereignisse, dann `reopen` wieder öffnen
+   * (`null` = in der Kartenansicht bleiben). Ohne offenes Dokument nur die Ereignisse.
+   */
+  inOverview: (events: UiEvent[], reopen: DocId | null) => Promise<void>;
   /** ein Dokumentwechsel läuft: die Stapelübersicht dazwischen bleibt unsichtbar */
   switching: boolean;
   /**

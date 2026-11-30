@@ -102,11 +102,11 @@ describe('Mobile-Stile', () => {
     expect(topRule(components, '.segmented')).toMatch(/overflow-x: auto/);
   });
 
-  it('Stapel schmal: Papierkorb sichtbar, nur der Pfeil entfällt', () => {
+  it('Stapel als Karten: Telefon zwei je Zeile, Papierkorb an jeder Karte', () => {
     const css = read('features/batch/batch.css');
-    expect(ruleInMedia(css, '(max-width: 520px)', '.batch-row-action.has-caret')).toMatch(/grid-column: 2;/);
-    expect(css).toMatch(/\.batch-row-action\.has-caret \.batch-row-caret,\s*\.batch-row-action:empty \{\s*display: none;/);
-    expect(css).not.toMatch(/\.batch-row-action\.has-caret,\s*\.batch-row-action:empty \{/);
+    expect(ruleInMedia(css, '(max-width: 520px)', '.batch-list')).toMatch(/grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+    expect(topRule(css, '.batch-card-remove')).toMatch(/position: absolute;/);
+    expect(css).not.toMatch(/\.batch-row/);
   });
 
   it('Schlüssel des Keystores: Name und Alias untereinander', () => {

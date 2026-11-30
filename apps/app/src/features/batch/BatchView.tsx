@@ -1,27 +1,33 @@
 /**
- * Stapelübersicht (Gestalt aus dem Prototyp `features/batch/BatchView.tsx`, ADR 0004 §2.7/§3.8): Liste mit
- * Miniatur, Seitenzahl, Größe und Status, Konto-Chip und „Alle signieren (n)“, darunter die Schätzung
- * („3 Dokumente · 1 Anmeldung · 3 Bestätigungen“), der Speicherort und der Kurzhinweis Datenschutz;
- * während eines Laufs Fortschritt k/n (Details in der Stapelkarte), danach die Zusammenfassung über alle
- * Einträge mit Speicherort und „Im Ordner zeigen“.
+ * Stapel als Kartenansicht (ADR 0004 §2.7/§3.8, Nachtrag 32 und 33): je Dokument eine Karte mit erster Seite, Name,
+ * Seitenzahl, Größe und Status, die Karte „Neu“, darunter Schätzung („3 Dokumente · 1 Anmeldung · 3 Bestätigungen“),
+ * Speicherort, Kurzhinweis Datenschutz, „Für diesen Stapel automatisch positionieren“ (`BatchAutoPosition`, Nachtrag 8),
+ * Konto-Chip und „Alle signieren (n)“. Dieselbe Ansicht in zwei Lagen:
+ *
+ * - `overlay`: Umschalter über dem Arbeitsbereich (Zähler der Kopfzeile, ⌘/Strg+B). Eine Karte wechselt das
+ *   Dokument; Entfernen und die automatische Positionierung laufen über `inOverview` der Shell (der Kern nimmt sie
+ *   nur in der Übersicht an), „Alle signieren“ führt in die Seitenlage und löst dort aus.
+ * - `page`: ohne offenes Dokument – während eines Laufs mit Fortschritt k/n (Details in der Stapelkarte), danach mit
+ *   der Zusammenfassung über alle Einträge samt Speicherort und „Im Ordner zeigen“, und wenn sich kein Dokument öffnen
+ *   lässt. Die frühere Listenansicht „Stapelübersicht“ gibt es nicht mehr.
  *
  * Alles kommt aus `ViewState::batch` (Status, Schätzung, Ausgabenamen, Ordner). „Alle signieren“ ist eine
  * ausdrückliche Aktion (A1): mit gewähltem Signiermittel `start_batch`, sonst öffnet sich das Menü des
  * Konto-Chips und die Wahl dort startet. Ohne Signiermittel-Auswahl (nur ein Signiermittel, auf iOS/Android immer –
  * `signers.choice_offered`, ADR 0004 Nachtrag 20) kein Konto-Chip: der Kern hat das eine gewählt. Ordnerwahl und
- * der Umgang mit vorhandenen Dateien werden **vor** dem Start festgelegt (`StartBatchDialog`, nur wenn es etwas zu entscheiden gibt). „Für diesen Stapel
- * automatisch positionieren“ bzw. der Hinweis „laut Einstellung“: `BatchAutoPosition` (Nachtrag 8).
+ * der Umgang mit vorhandenen Dateien werden **vor** dem Start festgelegt (`StartBatchDialog`, nur wenn es etwas zu
+ * entscheiden gibt).
  */
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState, type KeyboardEvent } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
 import { useApp } from '../../app/context';
 import { webProfile } from '../../core/web-profile';
-import { isMobile, type BackendId, type BatchFlowView, type BatchItemView, type BatchView as BatchViewData } from '../../core/types';
-import { AccessButton, Badge, Button, Details, IconButton, Progress, Spinner } from '../../ui/controls';
-import { IconAlert, IconCheckCircle, IconChevronRight, IconClock, IconDownload, IconFolder, IconInfo, IconLayers, IconLock, IconSignature, IconTarget, IconTrash } from '../../ui/Icons';
+import { isMobile, type BackendId, type BatchFlowView, type BatchItemView, type BatchView as BatchViewData, type DocId, type UiEvent } from '../../core/types';
+import { AccessButton, Badge, Button, Details, IconButton, keyShortcut, Progress, Spinner } from '../../ui/controls';
+import { DialogHeader } from '../../ui/Dialog';
+import { IconAlert, IconCheckCircle, IconClock, IconDownload, IconFolder, IconInfo, IconLayers, IconLock, IconPlus, IconSignature, IconTarget, IconTrash } from '../../ui/Icons';
 import { PrivacyNote } from '../settings';
 import { formatSize } from '../workspace/placement';
-import { AddFab } from '../stack';
 import { SignerChip } from '../workspace/SignerChip';
 import { signerChoice } from '../workspace/signers';
 import { BatchAutoPosition } from './BatchAutoPosition';
@@ -40,13 +46,16 @@ export function needsStartDialog(batch: BatchViewData): boolean {
   return batch.output.needs_folder || batch.items.some((i) => isSignable(i) && i.target_exists);
 }
 
-export function BatchView({ batch }: { batch: BatchViewData }) {
-  const { t, view, dispatch, bridge, toast, registerSign } = useApp();
+export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewData; mode?: 'page' | 'overlay'; /** Umschalter schließen (`overlay`) */ onClose?: () => void }) {
+  const { t, view, dispatch, bridge, toast, registerSign, browse, isMac, inOverview, signAllFromStack } = useApp();
+  const overlay = mode === 'overlay';
+  // offenes Dokument (nur im Umschalter): seine Karte ist markiert, sein Eintrag zählt als signierbar
+  const openDoc = overlay ? (view.document?.doc.id ?? null) : null;
   const mobile = isMobile(view);
   const [chip, setChip] = useState<{ open: boolean; sign: boolean }>({ open: false, sign: false });
   const [starting, setStarting] = useState<BackendId | null>(null);
   const running = batch.running;
-  const signable = batch.items.filter(isSignable);
+  const signable = batch.items.filter((i) => isSignable(i) || i.doc === openDoc);
   const existing = signable.filter((i) => i.target_exists).length;
   const progress = view.step.step === 'signing' && view.step.progress.batch ? view.step.progress : null;
   const selected = view.signers.options.find((o) => o.backend === view.signers.selected);
@@ -68,14 +77,59 @@ export function BatchView({ batch }: { batch: BatchViewData }) {
   // „Alle signieren“ (Knopf, ⌘↵): mit gewähltem Signiermittel sofort, sonst das Menü des Konto-Chips (ohne
   // Auswahl gibt es keines, Nachtrag 20)
   const signAll = useCallback(() => {
+    // Umschalter: erst zurück in die Seitenlage, dort löst die Shell diesen Knopf aus (der Kern startet nur ohne
+    // offenes Dokument)
+    if (overlay) return signAllFromStack();
     if (!view.actions.start_batch) return;
     if (view.signers.selected) start(view.signers.selected);
     else if (choice) setChip({ open: true, sign: true });
-  }, [view.actions.start_batch, view.signers.selected, choice, start]);
+  }, [overlay, signAllFromStack, view.actions.start_batch, view.signers.selected, choice, start]);
+  // ⌘↵ gehört im Umschalter weiter dem Arbeitsbereich („Signieren“)
   useEffect(() => {
+    if (overlay) return undefined;
     registerSign(signAll);
     return () => registerSign(null);
-  }, [signAll, registerSign]);
+  }, [overlay, signAll, registerSign]);
+
+  // Ereignisse, die der Kern nur ohne offenes Dokument annimmt (Entfernen, automatische Positionierung): im
+  // Umschalter über die Shell – zurück, Ereignis, Dokument wieder öffnen
+  const send = useCallback(
+    (event: UiEvent, reopen: DocId | null = openDoc) => {
+      if (overlay) void inOverview([event], reopen);
+      else void dispatch(event);
+    },
+    [overlay, inOverview, dispatch, openDoc],
+  );
+  const remove = (doc: DocId) => {
+    if (doc !== openDoc) return send({ type: 'remove_from_batch', doc });
+    // das offene Dokument entfernt: weiter mit dem nächsten, das sich öffnen lässt (sonst die Seitenlage)
+    const at = batch.items.findIndex((i) => i.doc === doc);
+    const next = batch.items.slice(at + 1).find(isOpenable) ?? batch.items.slice(0, at).reverse().find(isOpenable);
+    onClose?.();
+    send({ type: 'remove_from_batch', doc }, next ? next.doc : null);
+  };
+  const open = (doc: DocId) => {
+    if (!overlay) void dispatch({ type: 'open_batch_item', doc });
+    else if (doc === openDoc) onClose?.();
+    else void inOverview([], doc);
+  };
+  const add = () => {
+    onClose?.();
+    void browse(overlay ? 'add' : undefined);
+  };
+  const addKey = t.accessKey('ng-ui-batch-add');
+
+  // ←/→ zwischen den Karten, Pos1/Ende an die Ränder
+  const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
+    const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (dir === 0 && e.key !== 'Home' && e.key !== 'End') return;
+    const cards = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button.batch-card-main:not([disabled])'));
+    const at = cards.indexOf(document.activeElement as HTMLElement);
+    if (cards.length === 0 || (at < 0 && (e.target as HTMLElement).closest('button, summary') !== null)) return;
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? cards.length - 1 : Math.min(cards.length - 1, Math.max(0, (at < 0 ? 0 : at) + dir));
+    e.preventDefault();
+    cards[next]?.focus();
+  };
 
   const lastSigned = [...batch.items].reverse().find((i) => i.status.state === 'signed');
   const reveal = () => bridge.revealOutput(lastSigned?.doc ?? null).catch(() => toast(t.t('ng-ui-open-failed'), 'error'));
@@ -88,8 +142,10 @@ export function BatchView({ batch }: { batch: BatchViewData }) {
   const aborted = !!summary && summary.aborted;
 
   return (
-    <div className="batch-view" data-running={running || undefined}>
-      <div className="batch-head">
+    <div className={`batch-view is-${mode}`} data-running={running || undefined}>
+      {overlay ? (
+        <DialogHeader title={t.t('ng-ui-stack-title')} subtitle={t.t(leadMsg(flow))} onClose={onClose} icon={<IconLayers size={20} />} />
+      ) : (
         <div className="batch-titles">
           <p className="eyebrow">
             <IconLayers size={16} />
@@ -100,26 +156,66 @@ export function BatchView({ batch }: { batch: BatchViewData }) {
           </h1>
           <p className="view-lead">{t.t(leadMsg(flow))}</p>
         </div>
-        <div className={`batch-actions${choice ? '' : ' is-single'}`}>
-          {choice ? (
-            <SignerChip isOpen={chip.open} onOpenChange={(open) => setChip({ open, sign: open ? chip.sign : false })} signMode={chip.sign} onSignWith={start} />
+      )}
+      {running ? (
+        <div className="batch-progress">
+          <Progress label={t.t('ng-ui-batch-progress', { done, total })} value={total ? (done / total) * 100 : 0} valueLabel={`${done} / ${total}`} />
+          {current ? (
+            <p className="batch-progress-current">
+              <Spinner size={14} />
+              {current.name}
+            </p>
           ) : null}
-          <AccessButton
-            msg="ng-ui-batch-sign-all"
-            variant="primary"
-            size="lg"
-            className="batch-sign"
-            icon={<IconSignature size={18} />}
-            aria-label={t.t('ng-ui-batch-sign-all-long', { n: signable.length })}
-            onPress={signAll}
-            isDisabled={!view.actions.start_batch}
-          >
-            <span className="btn-count" aria-hidden="true">
-              {signable.length}
-            </span>
-          </AccessButton>
         </div>
-      </div>
+      ) : null}
+
+      {summary ? (
+        <div className={`callout ${aborted || summary.signed === 0 ? 'callout-info' : 'callout-success'} batch-summary`} role="status">
+          {aborted ? <IconInfo size={22} /> : <IconCheckCircle size={22} />}
+          <div>
+            <p className="callout-title">{t.t(aborted ? 'ng-ui-batch-sum-title-aborted' : 'ng-ui-batch-sum-title')}</p>
+            <p>{summaryCounts(t, summary)}</p>
+            {place ? <p className="callout-muted">{place}</p> : null}
+            <div className="callout-actions">
+              {!mobile && lastSigned ? (
+                <Button variant="secondary" size="sm" onPress={() => void reveal()}>
+                  {web ? <IconDownload size={15} /> : <IconFolder size={15} />}
+                  {t.t(web ? 'ng-ui-batch-download-zip' : 'ng-ui-batch-reveal')}
+                </Button>
+              ) : null}
+              <Button variant="ghost" size="sm" onPress={() => void dispatch({ type: 'navigate', step: 'Open' })} isDisabled={!view.actions.home}>
+                {t.t('ng-ui-batch-new')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <ul className="batch-list" aria-label={t.t('ng-ui-batch-list')} onKeyDown={onKeyDown}>
+        {batch.items.map((item) => (
+          <BatchCard key={item.doc} item={item} running={running} flow={flow} current={item.doc === openDoc} onOpen={() => open(item.doc)} onRemove={() => remove(item.doc)} />
+        ))}
+        {running ? null : (
+          <li className="batch-card is-new">
+            <AriaButton
+              className="batch-card-main"
+              aria-label={t.t('ng-ui-batch-add')}
+              aria-keyshortcuts={addKey ? keyShortcut(addKey, isMac) : undefined}
+              data-accesskey={addKey ?? undefined}
+              onPress={add}
+              isDisabled={!view.actions.open_files}
+              data-testid="batch-new"
+            >
+              <span className="batch-thumb" aria-hidden="true">
+                <IconPlus size={28} />
+              </span>
+              <span className="batch-card-name" aria-hidden="true">
+                {t.t('ng-ui-stack-new')}
+              </span>
+            </AriaButton>
+          </li>
+        )}
+      </ul>
 
       {!running ? (
         <div className="batch-facts">
@@ -156,69 +252,47 @@ export function BatchView({ batch }: { batch: BatchViewData }) {
             </p>
           ) : null}
           {leaves ? <PrivacyNote count={signable.length} /> : null}
-          <BatchAutoPosition batch={batch} />
+          <BatchAutoPosition batch={batch} send={send} />
         </div>
       ) : null}
 
-      {running ? (
-        <div className="batch-progress">
-          <Progress label={t.t('ng-ui-batch-progress', { done, total })} value={total ? (done / total) * 100 : 0} valueLabel={`${done} / ${total}`} />
-          {current ? (
-            <p className="batch-progress-current">
-              <Spinner size={14} />
-              {current.name}
-            </p>
+      {running ? null : (
+        <div className={`batch-actions${choice ? '' : ' is-single'}`}>
+          {choice ? (
+            <SignerChip isOpen={chip.open} onOpenChange={(open) => setChip({ open, sign: open ? chip.sign : false })} signMode={chip.sign} onSignWith={start} />
           ) : null}
+          <AccessButton
+            msg="ng-ui-batch-sign-all"
+            variant="primary"
+            size="lg"
+            className="batch-sign"
+            icon={<IconSignature size={18} />}
+            aria-label={t.t('ng-ui-batch-sign-all-long', { n: signable.length })}
+            onPress={signAll}
+            isDisabled={overlay ? signable.length === 0 : !view.actions.start_batch}
+          >
+            <span className="btn-count" aria-hidden="true">
+              {signable.length}
+            </span>
+          </AccessButton>
         </div>
-      ) : null}
-
-      {summary ? (
-        <div className={`callout ${aborted || summary.signed === 0 ? 'callout-info' : 'callout-success'} batch-summary`} role="status">
-          {aborted ? <IconInfo size={22} /> : <IconCheckCircle size={22} />}
-          <div>
-            <p className="callout-title">{t.t(aborted ? 'ng-ui-batch-sum-title-aborted' : 'ng-ui-batch-sum-title')}</p>
-            <p>{summaryCounts(t, summary)}</p>
-            {place ? <p className="callout-muted">{place}</p> : null}
-            <div className="callout-actions">
-              {!mobile && lastSigned ? (
-                <Button variant="secondary" size="sm" onPress={() => void reveal()}>
-                  {web ? <IconDownload size={15} /> : <IconFolder size={15} />}
-                  {t.t(web ? 'ng-ui-batch-download-zip' : 'ng-ui-batch-reveal')}
-                </Button>
-              ) : null}
-              <Button variant="ghost" size="sm" onPress={() => void dispatch({ type: 'navigate', step: 'Open' })} isDisabled={!view.actions.home}>
-                {t.t('ng-ui-batch-new')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      <ul className="batch-list" aria-label={t.t('ng-ui-batch-list')}>
-        {batch.items.map((item) => (
-          <BatchRow key={item.doc} item={item} running={running} flow={flow} />
-        ))}
-      </ul>
-
-      {/* „PDF hinzufügen“: der runde Plus-Knopf wie im Arbeitsbereich (Nachtrag 32); nicht im Lauf */}
-      {running ? null : <AddFab msg="ng-ui-batch-add" />}
+      )}
 
       {starting ? <StartBatchDialog batch={batch} backend={starting} onClose={() => setStarting(null)} /> : null}
     </div>
   );
 }
 
-function BatchRow({ item, running, flow }: { item: BatchItemView; running: boolean; flow: BatchFlowView | null }) {
-  const { t, dispatch, bridge } = useApp();
+function BatchCard({ item, running, flow, current, onOpen, onRemove }: { item: BatchItemView; running: boolean; flow: BatchFlowView | null; current: boolean; onOpen: () => void; onRemove: () => void }) {
+  const { t, bridge } = useApp();
   const statusId = useId();
   const s = item.status;
-  const openable = isOpenable(item) && !running;
+  const openable = (current || isOpenable(item)) && !running;
   const label = statusLabel(t, s);
   const detail = statusDetail(t, item, flow);
   const pages = item.page_count !== null ? t.t('ng-ui-shell-pages', { n: item.page_count }) : null;
   const size = item.size_bytes !== null ? formatSize(item.size_bytes, t.lang) : null;
   const meta = pages && size ? t.t('ng-ui-shell-doc-info', { pages, size }) : (pages ?? size ?? '');
-  const open = () => void dispatch({ type: 'open_batch_item', doc: item.doc });
   const icon =
     s.state === 'active' || s.state === 'analyzing' ? (
       <Spinner size={12} />
@@ -235,64 +309,67 @@ function BatchRow({ item, running, flow }: { item: BatchItemView; running: boole
         {item.thumbnail ? <img src={bridge.thumbUrl(item.doc)} alt="" draggable={false} /> : null}
         {s.state === 'rejected' ? (
           <span className="batch-thumb-lock">
-            <IconLock size={16} />
+            <IconLock size={22} />
           </span>
         ) : null}
       </span>
-      <span className="batch-row-text">
-        <span className="batch-row-name">{item.name}</span>
-        {meta ? <span className="batch-row-meta">{meta}</span> : null}
+      <span className="batch-card-name" title={item.name}>
+        {item.name}
       </span>
+      {meta ? <span className="batch-card-meta">{meta}</span> : null}
     </>
   );
+  // Entfernen für jedes noch nicht signierte Dokument, solange kein Lauf aktiv ist
+  const removable = !running && s.state !== 'signed' && s.state !== 'active' && s.state !== 'queued';
   return (
-    <li className={`batch-row is-${s.state}`} data-doc={item.doc}>
+    <li className={`batch-card is-${s.state}${current ? ' is-current' : ''}`} data-doc={item.doc}>
       {openable ? (
-        <AriaButton className="batch-row-main" onPress={open} aria-label={t.t('ng-ui-batch-open', { name: item.name })} aria-describedby={statusId}>
+        <AriaButton
+          className="batch-card-main"
+          onPress={onOpen}
+          aria-label={t.t(current ? 'ng-ui-stack-current' : 'ng-ui-batch-open', { name: item.name })}
+          aria-current={current ? 'true' : undefined}
+          aria-describedby={current ? undefined : statusId}
+          autoFocus={current}
+        >
           {content}
         </AriaButton>
       ) : (
-        <div className="batch-row-main">{content}</div>
+        <div className="batch-card-main">{content}</div>
       )}
-      {/* Beschreibung des Zeilenknopfs (Status + Detail), damit er beim Tabben nicht nur den Dateinamen nennt */}
-      {openable ? (
+      {/* Beschreibung des Kartenknopfs (Status + Detail), damit er beim Tabben nicht nur den Dateinamen nennt */}
+      {openable && !current ? (
         <span id={statusId} hidden>
           {detail ? `${label}, ${detail}` : label}
         </span>
       ) : null}
-      <span className="batch-row-status">
-        <Badge tone={statusTone(s)} icon={icon}>
-          {label}
-        </Badge>
-        {detail ? <span className="batch-row-detail">{detail}</span> : null}
-        {/* der Alltagstext verweist auf „Technische Details“ (Nachtrag 19): Code und Ursache wie in der Fehlerkarte */}
-        {s.state === 'failed' ? (
-          <Details label={t.t('ng-ui-sc-details')} level={2}>
-            <p className="mono-small">{s.code}</p>
-            {s.params.detail ? <p className="mono-small pre-line">{s.params.detail}</p> : null}
-          </Details>
-        ) : null}
-      </span>
-      <span className={`batch-row-action${openable && s.state !== 'needs_review' ? ' has-caret' : ''}`}>
-        {/* Entfernen für jedes noch nicht signierte Dokument, solange kein Lauf aktiv ist (abgelehnte zeigen es als Hauptaktion) */}
-        {!running && s.state !== 'signed' && s.state !== 'rejected' && s.state !== 'active' && s.state !== 'queued' ? (
-          <IconButton size="sm" className="batch-row-remove" label={t.t('ng-ui-batch-remove', { name: item.name })} onPress={() => void dispatch({ type: 'remove_from_batch', doc: item.doc })}>
-            <IconTrash size={15} />
-          </IconButton>
-        ) : null}
-        {s.state === 'needs_review' && !running ? (
-          <Button variant="secondary" size="sm" onPress={open}>
-            <IconAlert size={15} />
-            {t.t('ng-ui-batch-review')}
-          </Button>
-        ) : s.state === 'rejected' && !running ? (
-          <Button variant="secondary" size="sm" onPress={() => void dispatch({ type: 'remove_from_batch', doc: item.doc })} aria-label={t.t('ng-ui-batch-remove', { name: item.name })}>
-            {t.t('ng-ui-batch-remove-short')}
-          </Button>
-        ) : openable ? (
-          <IconChevronRight size={18} className="batch-row-caret" />
-        ) : null}
-      </span>
+      {/* das offene Dokument ist markiert und braucht keinen Status */}
+      {current ? null : (
+        <span className="batch-card-status">
+          <Badge tone={statusTone(s)} icon={icon}>
+            {label}
+          </Badge>
+          {detail ? <span className="batch-card-detail">{detail}</span> : null}
+          {/* der Alltagstext verweist auf „Technische Details“ (Nachtrag 19): Code und Ursache wie in der Fehlerkarte */}
+          {s.state === 'failed' ? (
+            <Details label={t.t('ng-ui-sc-details')} level={2}>
+              <p className="mono-small">{s.code}</p>
+              {s.params.detail ? <p className="mono-small pre-line">{s.params.detail}</p> : null}
+            </Details>
+          ) : null}
+        </span>
+      )}
+      {s.state === 'needs_review' && !running ? (
+        <Button variant="secondary" size="sm" className="batch-card-review" onPress={onOpen}>
+          <IconAlert size={15} />
+          {t.t('ng-ui-batch-review')}
+        </Button>
+      ) : null}
+      {removable ? (
+        <IconButton size="sm" className="batch-card-remove" label={t.t('ng-ui-batch-remove', { name: item.name })} onPress={onRemove}>
+          <IconTrash size={15} />
+        </IconButton>
+      ) : null}
     </li>
   );
 }

@@ -99,7 +99,7 @@ describe('Stapel: Zustände des echten Kerns', () => {
     }
     expect(within(row('Geheim.pdf')).getByText('Abgelehnt')).toBeInTheDocument();
     expect(within(row('Geheim.pdf')).getByText('Mit Kennwort geschützt')).toBeInTheDocument();
-    expect(within(row('Geheim.pdf')).getByRole('button', { name: /Geheim\.pdf/ })).toHaveTextContent('Entfernen');
+    expect(within(row('Geheim.pdf')).getByRole('button', { name: '„Geheim.pdf“ aus dem Stapel entfernen' })).toBeInTheDocument();
     expect(screen.getByTestId('batch-output')).toHaveTextContent('Speichern in /Users/test/Dokumente');
     const signAll = screen.getByRole('button', { name: 'Alle signieren (3)' });
     expect(signAll).toBeEnabled();

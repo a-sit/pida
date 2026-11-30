@@ -11,12 +11,12 @@
  */
 import { useState } from 'react';
 import { useApp } from '../../app/context';
-import type { BatchView } from '../../core/types';
+import type { BatchView, UiEvent } from '../../core/types';
 import { Button, SwitchField } from '../../ui/controls';
 import { ConfirmDialog } from '../../ui/Dialog';
 import { IconLock, IconTarget } from '../../ui/Icons';
 
-export function BatchAutoPosition({ batch }: { batch: BatchView }) {
+export function BatchAutoPosition({ batch, send }: { batch: BatchView; /** Weg zum Kern (im Umschalter über die Shell, sonst `dispatch`) */ send?: (event: UiEvent) => void }) {
   const { t, dispatch } = useApp();
   const [asking, setAsking] = useState(false);
   if (batch.auto_position_setting) {
@@ -29,7 +29,9 @@ export function BatchAutoPosition({ batch }: { batch: BatchView }) {
   }
   const set = (enabled: boolean, replace = false) => {
     setAsking(false);
-    void dispatch({ type: 'set_batch_auto_position', enabled, replace_manual: replace });
+    const event: UiEvent = { type: 'set_batch_auto_position', enabled, replace_manual: replace };
+    if (send) send(event);
+    else void dispatch(event);
   };
   const onChange = (on: boolean) => {
     if (on && batch.manual_plans > 0) setAsking(true);
