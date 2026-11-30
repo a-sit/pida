@@ -20,8 +20,7 @@ PIDA ist freie Software unter der **EUPL-1.2**.
 
 > [!NOTE]
 > **Testversion.** 0.9.1 ist ein Pre-Release.
-> Die Pakete sind nicht code-signiert bzw. notarisiert und
-> aktualisieren sich nicht selbst. Windows und macOS warnen deshalb beim ersten Start, Android verlangt die
+> Die Pakete sind nicht code-signiert bzw. notarisiert; Windows und macOS warnen deshalb beim ersten Start, Android verlangt die
 > Installation aus unbekannten Quellen – siehe [Installation](#installation).
 
 ## Funktionen
@@ -258,7 +257,9 @@ Entfernen: `apt remove pida-web` bzw. `dnf remove pida-web` bzw. `/opt/pida-web/
   enthalten keine Passwörter, TANs oder Dokumentinhalte.
 - **Update-Prüfung:** PIDA fragt höchstens einmal am Tag beim Start und beim Öffnen von „Über PIDA“
   bei GitHub (`api.github.com`) nach der neuesten Version. Dabei sieht GitHub die IP-Adresse des Geräts; Kennungen
-  werden nicht übertragen, heruntergeladen wird nichts. Auf iOS und Android meldet PIDA eine neue Version, sobald
+  werden nicht übertragen. Unter Windows (Setup-Programm) und macOS bietet PIDA dann „Jetzt aktualisieren“ an:
+  Erst auf diesen Klick lädt es das Update von GitHub, prüft dessen Signatur und startet neu; die portable
+  Windows-Version, MSI und Linux verweisen auf die Release-Seite. Auf iOS und Android meldet PIDA eine neue Version, sobald
   sie im Store bereitsteht, und verweist dorthin. Abschaltbar unter Einstellungen › Erweitert
   („Automatisch nach Updates suchen“) bzw. per Richtlinie `update_check = false`.
 
@@ -412,14 +413,16 @@ Signatures follow the **PDF-AS method**, just like PDF-Over. Licensed under the 
   (German). When signing, the document passes through this server's memory on its way to A-Trust and is
   discarded at once; ID Austria credentials are entered on the A-Trust page only.
 - **Help:** an offline help (“?” button or F1) explains workflows and terms; error messages link to it.
-- **Installation:** packages are not code-signed or notarised and do not update themselves. Windows SmartScreen:
+- **Installation:** packages are not code-signed or notarised. From 0.9.5 on, PIDA can update itself on Windows
+  (setup program) and macOS when you choose “Update now”; other packages point to the release page. Windows SmartScreen:
   “More info” › “Run anyway”. macOS: right-click › “Open” (macOS 15 and later: System Settings › Privacy &
   Security › “Open Anyway”). Android: allow
   “Install unknown apps” for your browser or file manager.
 - **Privacy:** with ID Austria the document is sent to A-Trust for signing; with a smart card or keystore it
   never leaves your device. On Android, PIDA signs with ID Austria only. The update check asks
   GitHub (`api.github.com`) for the latest version at most once a day at startup and when “About PIDA” is
-  opened; GitHub sees the device's IP address, no identifiers are sent and nothing is downloaded. Turn it off
+  opened; GitHub sees the device's IP address, no identifiers are sent. An update is downloaded only when you choose “Update now”
+  (Windows, macOS), with a verified signature. Turn the check off
   under Settings › Advanced or by policy (`update_check = false`).
 - **Copyright:** © 2026 A-SIT (Secure Information Technology Center – Austria), EUPL-1.2. PIDA is an
   open-source project by A-SIT and not an official product of the Republic of Austria or A-Trust GmbH.

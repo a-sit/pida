@@ -151,6 +151,24 @@ fn built_in_key_is_a_minisign_public_key() {
     assert!(text.starts_with("untrusted comment: minisign public key"), "{text}");
 }
 
+/// Release-Workflow (Job `update-signatures`): Paket und Signatur aus `PIDA_VERIFY_PACKAGE` / `PIDA_VERIFY_SIGNATURE`
+/// müssen zum eingebauten Schlüssel passen. Ohne die Variablen prüft der Test nichts.
+#[test]
+fn release_package_signature() {
+    let (Some(package), Some(signature)) =
+        (std::env::var_os("PIDA_VERIFY_PACKAGE"), std::env::var_os("PIDA_VERIFY_SIGNATURE"))
+    else {
+        return;
+    };
+    let data = std::fs::read(package).expect("Paket lesen");
+    let signature = std::fs::read_to_string(signature).expect("Signatur lesen");
+    assert!(
+        update::verify_package(&data, &signature, update::UPDATE_PUBLIC_KEY),
+        "Signatur passt nicht zum öffentlichen Schlüssel in update.rs"
+    );
+    println!("Signatur gültig ({} Bytes)", data.len());
+}
+
 #[test]
 fn package_names_and_urls() {
     assert_eq!(SelfUpdateTarget::MacArm64.package_name("0.3.0"), MAC);

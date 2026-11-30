@@ -77,7 +77,9 @@ Republic of Austria or of A-Trust GmbH.
 - **Smart card and keystore:** signing happens on your own device; the document is not uploaded.
 - Settings, “Recently signed” and logs stay on the device. Logs contain no passwords, TANs or document contents.
 - **Update check:** at most once a day, PIDA asks GitHub for the latest version; this can be switched off
-  under Settings › Advanced. On iOS and Android, PIDA reports a new version once it is available in the store.
+  under Settings › Advanced. On Windows (installed with the setup program) and macOS you can install a new version
+  directly with “Update now”: PIDA downloads it only on that click, verifies its signature and restarts. On iOS and
+  Android, PIDA reports a new version once it is available in the store.
 - **Browser version:** documents and settings are not stored and are gone once you close the page. For ID Austria,
   PIDA shows the real A-Trust page in a window above the app; you enter your credentials directly at A-Trust. The
   document passes through the PIDA server – in memory only.
@@ -90,7 +92,8 @@ Republic of Austria or of A-Trust GmbH.
   “Open”; from macOS 15, System Settings › Privacy & Security › “Open Anyway”.
 - **Linux:** `.deb` (Debian, Ubuntu), `.rpm` (Fedora, RHEL) or AppImage.
 - **Android:** download the `.apk` and allow installation from unknown sources.
-- An iOS version is not part of the releases. The packages do not update themselves.
+- An iOS version is not part of the releases. The portable Windows version, the MSI package and the Linux packages
+  do not update themselves; PIDA shows the link to the new version there.
 
 ## Command line pida-cli {#kommandozeile-pida-cli}
 

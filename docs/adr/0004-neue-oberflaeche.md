@@ -4001,3 +4001,40 @@ Anlass (Rückmeldung des Auftraggebers nach Nachtrag 32): Neben dem Umschalter g
 
 Tests: `features/batch/batch.test.tsx`, `features/stack/stack.test.tsx`, `features/start/parked.test.tsx`,
 `app/home.test.tsx`, `app/multi.test.tsx`, `app/RealCoreBatch.test.tsx`, `styles/mobile-css.test.ts`.
+
+### Nachtrag 34 (30.11.2026): Update in der App unter Windows und macOS
+
+Anlass (Wunsch des Auftraggebers): Bei einer neuen Version soll PIDA sie selbst laden und installieren können, statt
+nur auf die Release-Seite zu verweisen (Nachtrag 21). Begonnen wird mit Windows und macOS.
+
+- **Kein Tauri-Updater-Plugin:** Es brächte eine zweite `reqwest`-Generation samt eigenem TLS-Stapel mit und ginge an
+  `pida-net` vorbei (Proxy der Einstellungen, nur `https`, ein Netzweg je Zweck; `deny.toml`: keine doppelten
+  Versionen). Der Kern lädt deshalb selbst über `pida-net`; neu ist nur `minisign-verify` (MIT, ohne Abhängigkeiten).
+  Das Signaturformat ist das der Tauri-CLI (`tauri signer sign`), ein späterer Wechsel bliebe möglich.
+- **Kein Manifest:** Die Prüfung der Releases (Nachtrag 21) liest ohnehin die Dateinamen. Ein Update-Paket gibt es,
+  wenn beim Release Paket **und** Signatur liegen: `PIDA_<v>_macos_arm64.app.tar.gz` bzw.
+  `PIDA_<v>_windows_x64-setup.exe`, jeweils mit `.sig`.
+- **Nur auf Klick:** `ViewState::update_install` bietet „Jetzt aktualisieren“ an (Startseite, „Über PIDA“).
+  `install_update` lädt Signatur und Paket von der Release-Seite (keine Kennungen, wie die Prüfung), prüft gegen den
+  eingebauten öffentlichen Schlüssel (`update::UPDATE_PUBLIC_KEY`) und übergibt das Paket der Shell. Ohne gültige
+  Signatur wird nichts gespeichert oder ausgeführt. Kein Dialog: Der Hinweis „PIDA … startet danach neu“ steht
+  neben dem Knopf, dazu „Offene Dokumente werden dabei geschlossen“, wenn etwas offen oder geparkt ist. Mit der
+  Richtlinie `update_check = false` gibt es kein Angebot.
+- **Wer sich aktualisieren kann, sagt die Shell** (`ShellHooks::self_update_target`, `selfupdate.rs`): macOS auf Apple
+  Silicon aus einem beschreibbaren Ordner (nicht aus dem Disk-Image bzw. der App-Translocation); Windows x64 nur die
+  mit dem Setup-Programm installierte App (`uninstall.exe` neben `pida.exe`). Portable Windows-Version, MSI, Linux,
+  iOS/Android und Entwicklungs-Builds bleiben beim Hinweis mit Link.
+- **Installation:** macOS – neben der App entpacken, `codesign --verify --deep --strict`, alte App beiseite, neue an
+  ihre Stelle, Neustart; scheitert ein Schritt, bleibt die alte App. Windows – das Setup-Programm passiv starten
+  (`/P /R /UPDATE`), PIDA beendet sich, das Setup startet die neue Version.
+- **Schlüssel:** privat nur als Secret der GitHub-Umgebung „release“ (nur für Tags `v*`) und als Sicherung beim
+  Auftraggeber; der Job `update-signatures` signiert und prüft die Signaturen gegen den Schlüssel im Quelltext. Geht
+  der private Schlüssel verloren, kann keine installierte Version mehr ein Update annehmen (einmal von Hand neu
+  installieren); ein Schlüsselwechsel braucht eine Zwischenversion, die beide Schlüssel kennt.
+- **Grenzen:** Ein Update kann erst eine Version ausführen, die diese Funktion enthält (ab 0.9.5). Unter macOS bleibt
+  die App ad hoc signiert; die Gatekeeper-Warnung betrifft nur die erste Installation. Fortschritt in Prozent gibt es
+  nicht (der Netzteil liefert die Antwort als Ganzes).
+- Außerdem: Die rot-weiß-rote Linie an der Oberkante der Kopfzeile entfällt (auf Weiß las sie sich als Doppellinie).
+
+Tests: `crates/core-api/tests/update_install.rs`, `apps/app/src-tauri/src/selfupdate.rs`,
+`features/start/start.test.tsx`, `features/settings/about.test.tsx`, `core/contract.test.ts`.
