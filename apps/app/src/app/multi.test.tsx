@@ -60,7 +60,7 @@ describe('Mehrfachauswahl: alle Einstiege schicken alle Pfade', () => {
     expect(mock.pickFilesCalls.map((c) => c.multiple)).toEqual([true, true]);
   });
 
-  it('Stapel „PDF hinzufügen“, Miniaturleiste „PDF hinzufügen“ und „+ PDF › Weitere PDFs hinzufügen …“', async () => {
+  it('runder Plus-Knopf „PDF hinzufügen“ in der Stapelübersicht und im Arbeitsbereich', async () => {
     const batch = renderApp({ view: batchOverview(batchData({ items: [batchItem()] })), pickFilesResult: PICKED });
     await batch.user.click(await screen.findByRole('button', { name: 'PDF hinzufügen' }));
     await waitFor(() => expect(opened(batch.mock.dispatched)).toEqual([{ type: 'open_files', paths: PICKED }]));
@@ -68,17 +68,9 @@ describe('Mehrfachauswahl: alle Einstiege schicken alle Pfade', () => {
     batch.unmount();
 
     const ws = renderApp({ view: workspaceView(documentView()), pickFilesResult: PICKED });
-    await ws.user.click(await screen.findByTestId('thumbs-add'));
+    await ws.user.click(await screen.findByTestId('add-fab'));
     await waitFor(() => expect(opened(ws.mock.dispatched)).toEqual([{ type: 'open_files', paths: PICKED, mode: 'add' }]));
-    await ws.user.click(screen.getByRole('button', { name: 'PDF hinzufügen oder öffnen' }));
-    const menu = await screen.findByRole('menu', { name: 'PDF hinzufügen oder öffnen' });
-    await ws.user.click(within(menu).getByRole('menuitem', { name: 'Weitere PDFs hinzufügen …' }));
-    await waitFor(() => expect(opened(ws.mock.dispatched)).toHaveLength(2));
-    expect(opened(ws.mock.dispatched)[1]).toEqual({ type: 'open_files', paths: PICKED, mode: 'add' });
-    expect(ws.mock.pickFilesCalls).toEqual([
-      { title: MAC_TITLE, multiple: true },
-      { title: MAC_TITLE, multiple: true },
-    ]);
+    expect(ws.mock.pickFilesCalls).toEqual([{ title: MAC_TITLE, multiple: true }]);
   });
 
   it('geparkte Arbeit: Rückfrage mit der Zahl, beide Antworten schicken alle Pfade', async () => {
@@ -100,15 +92,6 @@ describe('Mehrfachauswahl: alle Einstiege schicken alle Pfade', () => {
         { type: 'open_files', paths: PICKED, mode: 'add' },
       ]),
     );
-  });
-
-  it('„Anderes PDF öffnen“ bleibt Einzelauswahl mit dem bisherigen Titel', async () => {
-    const { mock, user } = renderApp({ view: workspaceView(documentView()), pickFilesResult: PICKED });
-    await user.click(await screen.findByRole('button', { name: 'PDF hinzufügen oder öffnen' }));
-    const menu = await screen.findByRole('menu', { name: 'PDF hinzufügen oder öffnen' });
-    await user.click(within(menu).getByRole('menuitem', { name: 'Anderes PDF öffnen …' }));
-    await waitFor(() => expect(opened(mock.dispatched)).toEqual([{ type: 'open_files', paths: [PICKED[0]], mode: 'replace' }]));
-    expect(mock.pickFilesCalls).toEqual([{ title: 'Durchsuchen um ein Dokument zu wählen', multiple: false }]);
   });
 
   it('Windows/Linux: Hinweise mit Strg-Klick', async () => {
@@ -154,7 +137,7 @@ describe('Mehrfachauswahl auf Mobilgeräten', () => {
     await expectNoAxeViolations();
   });
 
-  it('Android: Hinweis „lange drücken“; „+ PDF“ im Arbeitsbereich schickt alle Kopien', async () => {
+  it('Android: Hinweis „lange drücken“; der Plus-Knopf im Arbeitsbereich schickt alle Kopien', async () => {
     restore = emulateMedia({ narrow: true, coarse: true });
     const start = renderApp({ view: onMobile(viewOf({ step: 'open', queue: [] }, { actions: editActions({ sign: false, edit_placement: false }) }), ANDROID), platform: 'android' });
     expect(await screen.findByText('Mehrere PDFs auf einmal: in der Dateiauswahl ein PDF lange drücken, weitere antippen, dann „Auswählen“.')).toBeInTheDocument();
@@ -162,9 +145,7 @@ describe('Mehrfachauswahl auf Mobilgeräten', () => {
     const files = ['/data/user/0/at.asit.pida.app/cache/import/1/A.pdf', '/data/user/0/at.asit.pida.app/cache/import/2/B.pdf', '/data/user/0/at.asit.pida.app/cache/import/3/C.pdf'];
     const { mock, user } = renderApp({ view: onMobile(workspaceView(), ANDROID), platform: 'android', pickMobileFilesResult: files });
     await screen.findByRole('application', { name: 'Signaturblock' });
-    await user.click(await screen.findByRole('button', { name: 'PDF hinzufügen oder öffnen' }));
-    const menu = await screen.findByRole('menu', { name: 'PDF hinzufügen oder öffnen' });
-    await user.click(within(menu).getByRole('menuitem', { name: 'Weitere PDFs hinzufügen …' }));
+    await user.click(await screen.findByTestId('add-fab'));
     await waitFor(() => expect(opened(mock.dispatched)).toEqual([{ type: 'open_files', paths: files, mode: 'add' }]));
     expect(mock.nativeCalls).toEqual(['pickMobileDocuments:multiple']);
   });

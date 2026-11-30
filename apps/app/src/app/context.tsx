@@ -6,7 +6,7 @@
  */
 import { createContext, useContext } from 'react';
 import type { Bridge } from '../core/bridge';
-import type { OpenFilesMode, UiEvent, ViewState } from '../core/types';
+import type { DocId, OpenFilesMode, UiEvent, ViewState } from '../core/types';
 import type { Translator } from '../i18n/catalog';
 import type { Theme } from './theme';
 
@@ -29,7 +29,7 @@ export type SettingsSectionId = 'signature' | 'document' | 'signers' | 'save' | 
 export const SETTINGS_SECTION_IDS: readonly SettingsSectionId[] = ['signature', 'document', 'signers', 'save', 'appearance', 'accessibility', 'privacy', 'advanced', 'about'];
 
 /** Overlays der Shell, die die Oberfläche selbst öffnet (Palette und Kürzelübersicht kommen mit B4). */
-export type ShellOverlay = 'palette' | 'shortcuts' | 'qr' | null;
+export type ShellOverlay = 'palette' | 'shortcuts' | 'qr' | 'stack' | null;
 
 /** Werte des Kontexts. */
 export interface AppContextValue {
@@ -88,6 +88,19 @@ export interface AppContextValue {
    */
   requestSign: () => void;
   registerSign: (handler: (() => void) | null) => void;
+  /**
+   * Dokument im Stapel wechseln (Pfeile der Kopfzeile, Umschalter; ADR 0004 Nachtrag 32): für den Kern „Zurück zum
+   * Stapel“ – die Platzierung bleibt Plan des Eintrags – und danach „Eintrag öffnen“. Die Übersicht dazwischen
+   * zeigt die Shell nicht (`switching`).
+   */
+  switchDoc: (doc: DocId) => Promise<void>;
+  /** ein Dokumentwechsel läuft: die Stapelübersicht dazwischen bleibt unsichtbar */
+  switching: boolean;
+  /**
+   * „Alle signieren“ aus dem Umschalter: zurück in die Stapelübersicht und dort wie deren Knopf starten (A1:
+   * ausdrückliche Aktion; Ordnerwahl und Signiermittel fragt die Übersicht).
+   */
+  signAllFromStack: () => void;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);

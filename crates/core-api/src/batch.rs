@@ -31,8 +31,9 @@ use crate::view::{
     PositionSummaryView, SigningProgressView, SigningStage,
 };
 
-/// Breite der Miniatur in px.
-pub(crate) const THUMB_WIDTH_PX: f32 = 96.0;
+/// Breite der Miniatur in px: genug für die Karten des Umschalters (120 CSS-px, auch auf hochauflösenden Anzeigen;
+/// ADR 0004 Nachtrag 32) – die Zeilen der Stapelübersicht verkleinern sie.
+pub(crate) const THUMB_WIDTH_PX: f32 = 240.0;
 /// Ab so vielen Dokumenten mit ID Austria erscheint der Hinweis `ng-batch-large` (§8 F9).
 pub(crate) const LARGE_BATCH: u32 = 20;
 /// Gültigkeit gecachter Dateisystem- und Speicherabfragen der Projektion (`target_exists`, Schätzung).

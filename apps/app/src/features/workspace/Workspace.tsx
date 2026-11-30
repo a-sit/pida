@@ -25,6 +25,7 @@ import { Button, IconButton } from '../../ui/controls';
 import { useNarrow } from '../../ui/hooks';
 import { IconEyeOff, IconFitWidth, IconQr, IconSidebar, IconSignature, IconZoomIn, IconZoomOut } from '../../ui/Icons';
 import { accessibilityOf } from '../accessibility';
+import { AddFab } from '../stack';
 import { Inspector } from './Inspector';
 import { webProfile } from '../../core/web-profile';
 import { SignCheck } from './SignCheck';
@@ -86,6 +87,7 @@ function WorkspaceView({ doc }: { doc: DocumentView }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const stickerRef = useRef<HTMLDivElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const lastSnap = useRef<GuideKind[]>([]);
   const editable = view.actions.edit_placement && doc.phase === 'editing';
   // gesperrt durch „Automatische Positionierung“: Optionen bedienbar, der Block nicht verschiebbar (Kern)
@@ -175,6 +177,20 @@ function WorkspaceView({ doc }: { doc: DocumentView }) {
     const timer = setTimeout(() => setCoach(false), 8000);
     return () => clearTimeout(timer);
   }, [coach]);
+
+  // Schmal ist die Seitenleiste ein Bottom-Sheet über der Seitenansicht, je nach Inhalt verschieden hoch: seine Höhe
+  // als `--sheet-h`, damit der runde Plus-Knopf darüber steht (stack.css)
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const sheet = root?.querySelector<HTMLElement>('.inspector');
+    if (!root || !sheet || !narrow || typeof ResizeObserver === 'undefined') {
+      root?.style.removeProperty('--sheet-h');
+      return undefined;
+    }
+    const ro = new ResizeObserver(() => root.style.setProperty('--sheet-h', `${Math.round(sheet.getBoundingClientRect().height)}px`));
+    ro.observe(sheet);
+    return () => ro.disconnect();
+  }, [narrow]);
 
   // Miniaturen folgen der Layoutbreite (schmal: eingeklappt, breit: sichtbar)
   useEffect(() => setPagesOpen(!narrow), [narrow]);
@@ -335,7 +351,7 @@ function WorkspaceView({ doc }: { doc: DocumentView }) {
   }, []);
 
   return (
-    <div className={`workspace${pagesOpen ? ' pages-open' : ''}`} data-phase={doc.phase}>
+    <div className={`workspace${pagesOpen ? ' pages-open' : ''}`} data-phase={doc.phase} ref={rootRef}>
       {pagesOpen ? <Thumbnails doc={doc} sizes={sizes} current={current} onSelect={scrollToPage} /> : null}
 
       <h1 className="sr-only" id="main-heading" tabIndex={-1} data-main-heading="">
@@ -421,6 +437,8 @@ function WorkspaceView({ doc }: { doc: DocumentView }) {
             onSnap={onSnap}
           />
         </div>
+        {/* „PDF hinzufügen“ (Nachtrag 32): nur, solange das Dokument bearbeitet wird */}
+        {doc.phase === 'editing' || doc.phase === 'warning' ? <AddFab msg="ng-ui-ws-add" mode="add" /> : null}
       </section>
 
       <Inspector

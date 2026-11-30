@@ -265,8 +265,8 @@ button.batch-row-main {
   .batch-actions > .batch-sign {
     flex: 1;
   }
-  /* ohne Signiermittel-Auswahl (kein Konto-Chip, ADR 0004 Nachtrag 20): „PDF hinzufügen“ und „Alle signieren“ teilen
-     sich die Breite; passt beides nicht in eine Zeile, steht jedes über die volle Breite (Beschriftung nie umbrochen) */
+  /* ohne Signiermittel-Auswahl (kein Konto-Chip, ADR 0004 Nachtrag 20): „Alle signieren“ über die volle Breite
+     (Beschriftung nie umbrochen; „PDF hinzufügen“ ist der runde Plus-Knopf, Nachtrag 32) */
   .batch-actions.is-single > * {
     flex: 1 1 auto;
   }

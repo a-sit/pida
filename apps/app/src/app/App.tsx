@@ -7,7 +7,7 @@
  * für die Prüfung fremder Signaturen auf signaturpruefung.gv.at.
  *
  * Shell-Dienste: Dateiauswahl (Desktop-Dialog bzw. Mobile-Picker), Drag & Drop über die Fenster-Ereignisse
- * (Pfade; auf „+ PDF hinzufügen“ der Miniaturleiste wie „Weitere PDFs hinzufügen“), Tastenkürzel ⌘/Strg+O
+ * (Pfade; in den Arbeitsbereich abgelegt wie der Plus-Knopf „PDF hinzufügen“), Tastenkürzel ⌘/Strg+O
  * (Öffnen), ⌘/Strg+↵ (Signieren – eine ausdrückliche Aktion, A1), ⌘/Strg+B (Zum Stapel bzw. Zurück zum Stapel),
  * ⌘/Strg+, (Einstellungen), ⌘/Strg+K und „?“ (sobald die Palette da ist), Zugriffstasten (Alt+Taste bzw. ⌃⌥+Taste),
  * Farbschema, Fokus beim Ansichtswechsel. Der Kern bleibt maßgeblich: Freigaben kommen aus
@@ -23,10 +23,10 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { I18nProvider } from 'react-aria-components';
 import type { Bridge, FileDragEvent } from '../core/bridge';
 import { mainBar, workspaceDefaults } from '../core/defaults';
-import { isMobile, type OpenFilesMode, type UiEvent, type ViewState } from '../core/types';
+import { isMobile, type DocId, type OpenFilesMode, type UiEvent, type ViewState } from '../core/types';
 import { hintOs, webProfile } from '../core/web-profile';
 import { accessibilityOf } from '../features/accessibility';
-import { BatchView } from '../features/batch';
+import { BatchView, isOpenable } from '../features/batch';
 import { DoneView, OutputDialogs } from '../features/done';
 import { Onboarding } from '../features/onboarding';
 import { HELP_AVAILABLE, HelpPanel } from '../features/help';
@@ -34,6 +34,7 @@ import { CommandPalette, PALETTE_AVAILABLE, ShortcutsDialog } from '../features/
 import { QrPlaceholderDialog } from '../features/qr/QrPlaceholderDialog';
 import { SettingsPanel } from '../features/settings';
 import { cardMode, errorInCard, SigningCard } from '../features/signing';
+import { StackSwitcher, stackInfo } from '../features/stack';
 import { ParkedJoinDialog, StartView, type JoinRequest } from '../features/start';
 import { ErrorCard, FinishedCard, LoadingCard, StartingCard, WarningCard, Workspace } from '../features/workspace';
 import { translator } from '../i18n/catalog';
@@ -259,6 +260,33 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
     if (!current.parked) setJoin(null);
   }, [current.parked]);
 
+  // „PDF hinzufügen“ im Arbeitsbereich (Plus-Knopf, Ablegen; ADR 0004 Nachtrag 32): Der Kern macht aus dem offenen
+  // Dokument und den neuen einen Stapel und zeigt dessen Übersicht – die Oberfläche öffnet das Dokument gleich wieder
+  // (seine Platzierung ist der Plan des Eintrags), man bleibt also im Dokument und sieht nur den Zähler „1 von n“.
+  // Die Übersicht dazwischen bleibt unsichtbar (`switching`).
+  const [switching, setSwitching] = useState<DocId | null>(null);
+  const addAndStay = useCallback(
+    async (paths: string[], stay: DocId) => {
+      setSwitching(stay);
+      let reopened = false;
+      if (await dispatch({ type: 'open_files', paths, mode: 'add' })) {
+        const v = await bridge.view().catch(() => null);
+        if (v && v.step.step === 'batch' && v.batch && !v.document && v.batch.items.some((i) => i.doc === stay && isOpenable(i))) {
+          reopened = await dispatch({ type: 'open_batch_item', doc: stay });
+        }
+      }
+      if (!reopened) setSwitching(null);
+    },
+    [bridge, dispatch],
+  );
+  const docRef = useRef<ViewState['document']>(null);
+  docRef.current = current.document ?? null;
+  /** offenes Dokument in Bearbeitung – dorthin kehrt „PDF hinzufügen“ zurück */
+  const stayDoc = (): DocId | null => {
+    const d = docRef.current;
+    return d && (d.phase === 'editing' || d.phase === 'warning') ? d.doc.id : null;
+  };
+
   // `mode` aus „+ PDF“ (ADR 0004 Nachtrag 9): „Anderes PDF öffnen“ wählt eine Datei, sonst Mehrfachauswahl;
   // was daraus folgt (Stapel, Schließen), entscheidet der Kern. Alle gewählten Pfade gehen in der Reihenfolge der
   // Auswahl an den Kern; Duplikate und fehlende Dateien meldet der Kern (ADR 0004 Nachtrag 17)
@@ -267,7 +295,9 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
     async (mode?: OpenFilesMode) => {
       const multiple = mode !== 'replace';
       const open = (paths: string[]) => {
+        const stay = mode === 'add' ? stayDoc() : null;
         if (!mode && parkedRef.current) setJoin({ paths });
+        else if (stay !== null) void addAndStay(paths, stay);
         else void dispatch(mode ? { type: 'open_files', paths, mode } : { type: 'open_files', paths });
       };
       if (mobile) {
@@ -299,7 +329,7 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
         toast(t.t('ng-ui-dialog-failed'), 'error');
       }
     },
-    [bridge, dispatch, t, toast, mobile, os],
+    [bridge, dispatch, addAndStay, t, toast, mobile, os],
   );
 
   // „Erneut signieren“ aus „Zuletzt signiert“ (ADR 0004 Nachtrag 15): wie „Öffnen“ (`sign_recent`, der Kern kennt
@@ -329,9 +359,54 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
     signHandler.current = handler;
   }, []);
 
+  // --- Stapel im Arbeitsbereich (ADR 0004 Nachtrag 32) -------------------------------------------
+  // Dokument wechseln = „Zurück zum Stapel“ + „Eintrag öffnen“. Bis das neue Dokument lädt bzw. offen ist, bleibt
+  // die Übersicht dazwischen unsichtbar (`switching` = Ziel des Wechsels; verfällt nach kurzer Zeit von selbst).
+  const switchDoc = useCallback(
+    async (doc: DocId) => {
+      setOverlay(null);
+      setSwitching(doc);
+      const ok = (await dispatch({ type: 'back_to_batch' })) && (await dispatch({ type: 'open_batch_item', doc }));
+      if (!ok) setSwitching(null);
+    },
+    [dispatch],
+  );
+  const arrived = switching !== null && (main === 'workspace' || main === 'warning') && current.batch?.open_item === switching;
+  useEffect(() => {
+    if (switching === null) return undefined;
+    if (arrived) {
+      setSwitching(null);
+      return undefined;
+    }
+    const timer = setTimeout(() => setSwitching(null), 4000);
+    return () => clearTimeout(timer);
+  }, [switching, arrived]);
+
+  // „Alle signieren“ aus dem Umschalter: in die Übersicht und dort starten, sobald sie es freigibt (kurz gültig)
+  const pendingSignAll = useRef(0);
+  const signAllFromStack = useCallback(() => {
+    setOverlay(null);
+    pendingSignAll.current = Date.now();
+    void dispatch({ type: 'back_to_batch' });
+  }, [dispatch]);
+  const canStartBatch = main === 'batch' && current.actions.start_batch;
+  useEffect(() => {
+    if (!canStartBatch || pendingSignAll.current === 0) return;
+    const fresh = Date.now() - pendingSignAll.current < 3000;
+    pendingSignAll.current = 0;
+    if (fresh) signHandler.current?.();
+  }, [canStartBatch]);
+
+  // Umschalter nur mit Stapel: fällt der weg (Dokument geschlossen, Lauf), schließt er sich
+  const stack = stackInfo(current);
+  const hasStack = stack !== null;
+  useEffect(() => {
+    if (!hasStack) setOverlay((o) => (o === 'stack' ? null : o));
+  }, [hasStack]);
+
   // --- Drag & Drop -----------------------------------------------------------------------------
-  const dropState = useRef({ current, dispatch, toast });
-  dropState.current = { current, dispatch, toast };
+  const dropState = useRef({ current, dispatch, toast, addAndStay });
+  dropState.current = { current, dispatch, toast, addAndStay };
   useEffect(() => {
     return bridge.onFileDrag((e: FileDragEvent) => {
       if (e.type === 'enter' || e.type === 'over') {
@@ -340,20 +415,24 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
       }
       setDragActive(false);
       if (e.type !== 'drop' || e.paths.length === 0) return;
-      const { current: v, dispatch: d, toast: tst } = dropState.current;
+      const { current: v, dispatch: d, toast: tst, addAndStay: stayAdd } = dropState.current;
       if (v.settings) {
         const hit = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(e.x, e.y) : null;
         const image = e.paths.find((p) => IMAGE_EXT.test(p));
         if (image && hit?.closest('[data-emblem-drop]')) window.dispatchEvent(new CustomEvent(EMBLEM_DROP_EVENT, { detail: image }));
         return;
       }
-      // auf „+ PDF hinzufügen“ der Miniaturleiste: wie „Weitere PDFs hinzufügen“ (Nachtrag 9)
-      const hit = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(e.x, e.y) : null;
-      const add = !!hit?.closest('[data-add-drop]');
+      // in den Arbeitsbereich abgelegt: wie der Plus-Knopf „PDF hinzufügen“ (`mode: 'add'`, Nachtrag 9 und 32) –
+      // das offene Dokument und die neuen werden zum Stapel, das Dokument bleibt offen
+      const add = !!v.document && (v.document.phase === 'editing' || v.document.phase === 'warning');
+      if (add && v.document && v.actions.open_files) {
+        void stayAdd(e.paths, v.document.doc.id);
+        return;
+      }
       if (!v.actions.open_files) tst(translator(v.language).t('ng-ui-drop-not-here'));
       // auf die Startseite mit geparkter Arbeit: erst fragen (Nachtrag 10)
-      else if (!add && v.parked) setJoin({ paths: e.paths });
-      else void d(add ? { type: 'open_files', paths: e.paths, mode: 'add' } : { type: 'open_files', paths: e.paths });
+      else if (v.parked) setJoin({ paths: e.paths });
+      else void d({ type: 'open_files', paths: e.paths });
     });
   }, [bridge]);
 
@@ -486,8 +565,8 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
   }, [overlayOpen]);
 
   const ctx = useMemo<AppContextValue>(
-    () => ({ bridge, view: current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, settingsSection: section, browse, signRecent, startDemo, overlay, setOverlay, requestSign, registerSign }),
-    [bridge, current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, section, browse, signRecent, startDemo, overlay, requestSign, registerSign],
+    () => ({ bridge, view: current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, settingsSection: section, browse, signRecent, startDemo, overlay, setOverlay, requestSign, registerSign, switchDoc, switching: switching !== null, signAllFromStack }),
+    [bridge, current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, section, browse, signRecent, startDemo, overlay, requestSign, registerSign, switchDoc, switching, signAllFromStack],
   );
 
   const commands = useMemo(
@@ -541,7 +620,8 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
             {main === 'start' ? <StartView /> : null}
             {main === 'loading' && step.step === 'loading' ? <LoadingCard step={step} /> : null}
             {main === 'workspace' && current.document ? <Workspace doc={current.document} /> : null}
-            {main === 'batch' && current.batch ? <BatchView batch={current.batch} /> : null}
+            {/* beim Dokumentwechsel liegt die Übersicht nur dazwischen (`switchDoc`) */}
+            {main === 'batch' && current.batch && switching === null ? <BatchView batch={current.batch} /> : null}
             {main === 'warning' && step.step === 'warning' ? <WarningCard step={step} /> : null}
             {main === 'done' && step.step === 'output' ? <DoneView step={step} /> : null}
             {main === 'error' && step.step === 'error' ? <ErrorCard step={step} /> : null}
@@ -560,6 +640,7 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
             </Suspense>
           ) : null}
           {overlay === 'qr' ? <QrPlaceholderDialog onClose={() => setOverlay(null)} /> : null}
+          {overlay === 'stack' && stack ? <StackSwitcher stack={stack} onClose={() => setOverlay(null)} /> : null}
           <ShortcutsDialog isOpen={overlay === 'shortcuts'} onClose={() => setOverlay(null)} commands={commands} shortcuts={buildShortcuts(t, isMac)} />
           <Toasts toasts={toasts} onDismiss={dismiss} notices={current.notices} />
           {/* `data-live-announcer`: React Aria lässt die Region bei offenen Dialogen sichtbar (sonst inert, Ansagen gingen verloren) */}

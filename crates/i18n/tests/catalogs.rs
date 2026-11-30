@@ -109,7 +109,7 @@ fn message_ids(ftl: &str) -> BTreeSet<String> {
 fn ui_catalogs_are_disjoint_and_use_their_own_areas() {
     const FILES: [&str; 4] = ["pdfover.ftl", "pida.ftl", "ui-workspace.ftl", "ui-tools.ftl"];
     const AREAS: [(&str, &[&str]); 2] = [
-        ("ui-workspace.ftl", &["shell", "start", "ws", "insp", "sc", "fin", "batch"]),
+        ("ui-workspace.ftl", &["shell", "start", "ws", "insp", "sc", "fin", "batch", "stack"]),
         ("ui-tools.ftl", &["set", "pal", "sh", "ob", "recent"]),
     ];
     let area = |id: &str| id.strip_prefix("ng-ui-").and_then(|r| r.split('-').next()).map(str::to_owned);

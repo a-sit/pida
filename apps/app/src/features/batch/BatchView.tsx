@@ -18,9 +18,10 @@ import { useApp } from '../../app/context';
 import { webProfile } from '../../core/web-profile';
 import { isMobile, type BackendId, type BatchFlowView, type BatchItemView, type BatchView as BatchViewData } from '../../core/types';
 import { AccessButton, Badge, Button, Details, IconButton, Progress, Spinner } from '../../ui/controls';
-import { IconAlert, IconCheckCircle, IconChevronRight, IconClock, IconDownload, IconFolder, IconInfo, IconLayers, IconLock, IconPlus, IconSignature, IconTarget, IconTrash } from '../../ui/Icons';
+import { IconAlert, IconCheckCircle, IconChevronRight, IconClock, IconDownload, IconFolder, IconInfo, IconLayers, IconLock, IconSignature, IconTarget, IconTrash } from '../../ui/Icons';
 import { PrivacyNote } from '../settings';
 import { formatSize } from '../workspace/placement';
+import { AddFab } from '../stack';
 import { SignerChip } from '../workspace/SignerChip';
 import { signerChoice } from '../workspace/signers';
 import { BatchAutoPosition } from './BatchAutoPosition';
@@ -40,7 +41,7 @@ export function needsStartDialog(batch: BatchViewData): boolean {
 }
 
 export function BatchView({ batch }: { batch: BatchViewData }) {
-  const { t, view, dispatch, browse, bridge, toast, registerSign } = useApp();
+  const { t, view, dispatch, bridge, toast, registerSign } = useApp();
   const mobile = isMobile(view);
   const [chip, setChip] = useState<{ open: boolean; sign: boolean }>({ open: false, sign: false });
   const [starting, setStarting] = useState<BackendId | null>(null);
@@ -100,7 +101,6 @@ export function BatchView({ batch }: { batch: BatchViewData }) {
           <p className="view-lead">{t.t(leadMsg(flow))}</p>
         </div>
         <div className={`batch-actions${choice ? '' : ' is-single'}`}>
-          <AccessButton msg="ng-ui-batch-add" icon={<IconPlus size={17} />} onPress={() => void browse()} isDisabled={!view.actions.open_files} />
           {choice ? (
             <SignerChip isOpen={chip.open} onOpenChange={(open) => setChip({ open, sign: open ? chip.sign : false })} signMode={chip.sign} onSignWith={start} />
           ) : null}
@@ -199,6 +199,9 @@ export function BatchView({ batch }: { batch: BatchViewData }) {
           <BatchRow key={item.doc} item={item} running={running} flow={flow} />
         ))}
       </ul>
+
+      {/* „PDF hinzufügen“: der runde Plus-Knopf wie im Arbeitsbereich (Nachtrag 32); nicht im Lauf */}
+      {running ? null : <AddFab msg="ng-ui-batch-add" />}
 
       {starting ? <StartBatchDialog batch={batch} backend={starting} onClose={() => setStarting(null)} /> : null}
     </div>

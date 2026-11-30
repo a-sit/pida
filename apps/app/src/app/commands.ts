@@ -11,6 +11,7 @@ import type { ComponentType } from 'react';
 import type { Translator } from '../i18n/catalog';
 import type { OpenFilesMode, UiEvent, ViewState } from '../core/types';
 import { webProfile } from '../core/web-profile';
+import { stackInfo } from '../features/stack/stack';
 import { IconFilePlus, IconFolder, IconGlobe, IconHome, IconKeyboard, IconLayers, IconMonitor, IconMoon, IconPlay, IconQr, IconSettings, IconSignature, IconSun } from '../ui/Icons';
 import type { SettingsSectionId, ShellOverlay } from './context';
 import type { Theme } from './theme';
@@ -19,6 +20,7 @@ export type CommandId =
   | 'open'
   | 'add'
   | 'batch'
+  | 'switch'
   | 'sign'
   | 'settings'
   | 'signature'
@@ -66,6 +68,8 @@ export const COMMANDS: readonly CommandSpec[] = [
   // „PDF hinzufügen“ und Stapel (ADR 0004 Nachtrag 9)
   { id: 'add', group: 'actions', label: 'ng-ui-shell-cmd-add', icon: IconFilePlus },
   { id: 'batch', group: 'actions', label: 'ng-ui-shell-cmd-batch', keys: { mod: true, key: 'B' }, icon: IconLayers },
+  // Umschalter mit Vorschauen für ein aus dem Stapel geöffnetes Dokument (Nachtrag 32)
+  { id: 'switch', group: 'actions', label: 'ng-ui-shell-cmd-switch', icon: IconLayers },
   { id: 'sign', group: 'actions', label: 'ng-ui-shell-cmd-sign', keys: { mod: true, key: 'Enter' }, icon: IconSignature },
   { id: 'settings', group: 'actions', label: 'ng-ui-shell-cmd-settings', keys: { mod: true, key: ',' }, icon: IconSettings },
   { id: 'signature', group: 'actions', label: 'ng-ui-shell-cmd-signature', icon: IconSignature },
@@ -93,6 +97,8 @@ export function isCommandEnabled(id: CommandId, view: ViewState): boolean {
       return a.open_files && addAvailable(view);
     case 'batch':
       return batchNav(view) !== null;
+    case 'switch':
+      return stackInfo(view) !== null;
     case 'sign':
       // im Stapel: „Alle signieren“ (ausdrückliche Aktion, A1)
       return a.sign || a.start_batch;
@@ -192,6 +198,8 @@ export function buildCommands(deps: CommandDeps): CommandEntry[] {
           const nav = batchNav(deps.view);
           if (nav) void deps.dispatch({ type: nav === 'back' ? 'back_to_batch' : 'show_batch' });
         };
+      case 'switch':
+        return () => deps.setOverlay('stack');
       case 'sign':
         return deps.requestSign;
       case 'settings':

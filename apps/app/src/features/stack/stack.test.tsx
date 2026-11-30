@@ -1,0 +1,344 @@
+/**
+ * Stapel im Arbeitsbereich (ADR 0004 Nachtrag 32): runder Plus-Knopf „PDF hinzufügen“ (Klick, Ablegen, Mobil) statt
+ * „+ PDF“ in der Kopfzeile und der Kachel in der Miniaturleiste; Zähler mit Pfeilen in der Kopfzeile; Umschalter mit
+ * Vorschauen (Tastatur, axe, „Neu“, „Stapelübersicht“, „Alle signieren“); dazu Palette („PDF hinzufügen“, „Zum
+ * Stapel“/„Zurück zum Stapel“, „Dokument wechseln“) und ⌘/Strg+B samt Kürzelübersicht. Was aus den Ereignissen
+ * folgt, entscheidet der Kern – die Oberfläche sendet nur `open_files { mode }`, `back_to_batch`, `open_batch_item`.
+ */
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { UiEvent } from '../../core/types';
+import { expectNoAxeViolations } from '../../test/a11y';
+import { emulateMedia, lastEvent, renderApp } from '../../test/render';
+import { batchData, batchItem, DOC, documentView, editActions, IOS, onMobile, workspaceView } from '../../test/views';
+
+const DIR = '/Users/demo/Dokumente';
+
+let restore: (() => void) | null = null;
+afterEach(() => {
+  restore?.();
+  restore = null;
+});
+
+function header() {
+  return screen.getByRole('banner');
+}
+
+/** Runder Plus-Knopf über der Seitenansicht. */
+async function fab() {
+  return within(await screen.findByRole('region', { name: /^Dokumentvorschau/ })).findByRole('button', { name: 'PDF hinzufügen' });
+}
+
+const opened = (events: UiEvent[]) => events.filter((e) => e.type === 'open_files');
+const sessions = (events: UiEvent[]) => events.filter((e) => e.type === 'sign_with' || e.type === 'start_batch' || e.type === 'choose_backend');
+const nav = (events: UiEvent[]) => events.filter((e) => e.type === 'back_to_batch' || e.type === 'open_batch_item');
+
+/** Stapel mit dem offenen Dokument (`DOC`, „Vertrag.pdf“) an vierter Stelle; „Scan.pdf“ lässt sich nicht öffnen. */
+const stackView = () =>
+  workspaceView(documentView(), {
+    batch: batchData({
+      open_item: DOC.id,
+      items: [
+        batchItem({ doc: 1, name: 'Angebot.pdf' }),
+        batchItem({ doc: 2, name: 'Auftrag.pdf', status: { state: 'positioned' }, position: { kind: 'qr' } }),
+        batchItem({ doc: 3, name: 'Scan.pdf', status: { state: 'rejected', code: 'error-PDFPwdProtected' }, thumbnail: false }),
+        batchItem({ doc: DOC.id }),
+      ],
+    }),
+  });
+
+describe('Runder Plus-Knopf „PDF hinzufügen“', () => {
+  it('über der Seitenansicht; Klick öffnet direkt die Dateiauswahl (Mehrfachauswahl, `mode: add`); axe', async () => {
+    const { mock, user } = renderApp({ view: workspaceView() });
+    const add = await fab();
+    expect(add).toHaveClass('add-fab');
+    await expectNoAxeViolations();
+    await user.click(add);
+    await waitFor(() => expect(lastEvent(mock)).toEqual({ type: 'open_files', paths: [`${DIR}/Vertrag.pdf`, `${DIR}/Angebot 2026.pdf`], mode: 'add' }));
+    expect(mock.nativeCalls).toContain('pickFiles:multiple');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(sessions(mock.dispatched)).toEqual([]);
+  });
+
+  it('der eine Ort: kein „+ PDF“ in der Kopfzeile, keine Kachel in der Miniaturleiste', async () => {
+    renderApp({ view: workspaceView() });
+    await fab();
+    expect(within(header()).getByText('Vertrag.pdf')).toBeInTheDocument();
+    expect(within(header()).queryByRole('button', { name: /PDF hinzufügen/ })).not.toBeInTheDocument();
+    const pages = screen.getByRole('navigation', { name: 'Seiten' });
+    expect(within(pages).queryByRole('button', { name: /PDF hinzufügen/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'PDF hinzufügen' })).toHaveLength(1);
+  });
+
+  it('nur beim Bearbeiten und mit `actions.open_files`; nicht beim Signieren, nicht ohne Dokument', async () => {
+    const { unmount } = renderApp({ view: workspaceView(documentView(), { actions: editActions({ open_files: false }) }) });
+    expect(await fab()).toBeDisabled();
+    unmount();
+    const signing = renderApp({ view: workspaceView(documentView({ phase: 'signing' })) });
+    await within(header()).findByText('Vertrag.pdf');
+    expect(screen.queryByRole('button', { name: 'PDF hinzufügen' })).not.toBeInTheDocument();
+    signing.unmount();
+    renderApp();
+    await screen.findByRole('heading', { level: 1, name: 'Was möchten Sie signieren?' });
+    expect(screen.queryByRole('button', { name: 'PDF hinzufügen' })).not.toBeInTheDocument();
+  });
+
+  it('Mock-Kern: alle zusammen werden zum Stapel, das Dokument bleibt offen (Zähler „1 von 3“), die eigene Platzierung bleibt', async () => {
+    const { mock, user } = renderApp({ scenario: 'contract', pickFilesResult: [`${DIR}/Angebot.pdf`, `${DIR}/Auftrag.pdf`] });
+    const sticker = await screen.findByRole('application', { name: 'Signaturblock' });
+    fireEvent.keyDown(sticker, { key: 'ArrowUp' });
+    await waitFor(() => expect((async () => (await mock.view()).document?.origin)()).resolves.toBe('user'));
+    const placed = (await mock.view()).document?.placement;
+    await user.click(await fab());
+    // kein Umweg über die Stapelübersicht: dasselbe Dokument, jetzt mit Zähler
+    expect(await within(header()).findByRole('button', { name: /^Dokument 1 von 3/ })).toBeInTheDocument();
+    expect(within(header()).getByText('Vertrag.pdf')).toBeInTheDocument();
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    const after = await mock.view();
+    expect(after.document?.placement).toEqual(placed);
+    expect(after.batch?.items.map((i) => i.name)).toEqual(['Vertrag.pdf', 'Angebot.pdf', 'Auftrag.pdf']);
+    // die Übersicht bleibt erreichbar („Zurück zum Stapel“ unter „Signieren“)
+    await user.click(screen.getByRole('button', { name: 'Zurück zum Stapel' }));
+    expect(await screen.findByRole('heading', { level: 1, name: '3 Dokumente' })).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'Dokumente im Stapel' });
+    const row = within(list)
+      .getAllByRole('listitem', { hidden: true })
+      .find((r) => within(r).queryByText('Vertrag.pdf'));
+    expect(row).toBeDefined();
+    expect(within(row as HTMLElement).getAllByText(/selbst platziert/).length).toBeGreaterThan(0);
+    expect(within(list).getByText('Angebot.pdf')).toBeInTheDocument();
+    expect(within(list).getByText('Auftrag.pdf')).toBeInTheDocument();
+    expect(opened(mock.dispatched)).toEqual([{ type: 'open_files', paths: [`${DIR}/Angebot.pdf`, `${DIR}/Auftrag.pdf`], mode: 'add' }]);
+    expect(sessions(mock.dispatched)).toEqual([]);
+    // auch die Stapelübersicht hat genau diesen Knopf
+    expect(screen.getByRole('button', { name: 'PDF hinzufügen' })).toHaveClass('add-fab');
+    await expectNoAxeViolations();
+  });
+
+  it('abgebrochene Dateiauswahl sendet nichts', async () => {
+    const { mock, user } = renderApp({ view: workspaceView(), pickFilesResult: null });
+    await user.click(await fab());
+    await waitFor(() => expect(mock.nativeCalls).toContain('pickFiles:multiple'));
+    expect(opened(mock.dispatched)).toEqual([]);
+  });
+
+  it('Ablegen im Arbeitsbereich fügt hinzu (`mode: add`); Mock-Kern: das Dokument bleibt offen', async () => {
+    const plain = renderApp({ view: workspaceView() });
+    await fab();
+    plain.mock.simulateFileDrag({ type: 'enter', paths: ['/x/a.pdf'], x: 500, y: 300 });
+    await waitFor(() => expect(document.querySelector('.app')).toHaveAttribute('data-drag'));
+    plain.mock.simulateFileDrag({ type: 'drop', paths: ['/x/a.pdf', '/x/b.pdf'], x: 500, y: 300 });
+    await waitFor(() => expect(lastEvent(plain.mock)).toEqual({ type: 'open_files', paths: ['/x/a.pdf', '/x/b.pdf'], mode: 'add' }));
+    plain.unmount();
+
+    const { mock } = renderApp({ scenario: 'contract' });
+    await fab();
+    mock.simulateFileDrag({ type: 'drop', paths: [`${DIR}/Angebot.pdf`], x: 40, y: 600 });
+    expect(await within(header()).findByRole('button', { name: /^Dokument 1 von 2/ })).toBeInTheDocument();
+    expect(within(header()).getByText('Vertrag.pdf')).toBeInTheDocument();
+  });
+});
+
+describe('Zähler mit Pfeilen in der Kopfzeile', () => {
+  it('nur für ein aus dem Stapel geöffnetes Dokument; Pfeile wechseln zum nächsten, das sich öffnen lässt', async () => {
+    const { mock, user, unmount } = renderApp({ view: stackView() });
+    const group = await within(header()).findByRole('group', { name: 'Dokumente im Stapel' });
+    expect(within(group).getByRole('button', { name: 'Dokument 4 von 4 – alle Dokumente anzeigen' })).toHaveTextContent('4 von 4');
+    // statt „Zurück zum Stapel“ in der Kopfzeile (unter „Signieren“ bleibt es)
+    expect(within(header()).queryByRole('button', { name: 'Zurück zum Stapel' })).not.toBeInTheDocument();
+    expect(within(group).getByRole('button', { name: 'Nächstes Dokument' })).toBeDisabled();
+    // „Scan.pdf“ (abgelehnt) überspringt der Pfeil
+    await user.click(within(group).getByRole('button', { name: 'Voriges Dokument' }));
+    await waitFor(() => expect(nav(mock.dispatched)).toEqual([{ type: 'back_to_batch' }, { type: 'open_batch_item', doc: 2 }]));
+    await expectNoAxeViolations();
+    unmount();
+
+    renderApp({ view: workspaceView() });
+    await fab();
+    expect(within(header()).queryByRole('group', { name: 'Dokumente im Stapel' })).not.toBeInTheDocument();
+  });
+
+  it('Mock-Kern: Pfeil öffnet das nächste Dokument, die Platzierung des vorigen bleibt dessen Plan', async () => {
+    const { mock, user } = renderApp({ scenario: 'contract', pickFilesResult: [`${DIR}/Angebot.pdf`, `${DIR}/Auftrag.pdf`] });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    await user.click(await fab());
+    const group = await within(header()).findByRole('group', { name: 'Dokumente im Stapel' });
+    expect(within(group).getByRole('button', { name: /^Dokument 1 von 3/ })).toBeInTheDocument();
+    const sticker = await screen.findByRole('application', { name: 'Signaturblock' });
+    fireEvent.keyDown(sticker, { key: 'ArrowUp' });
+    await waitFor(() => expect((async () => (await mock.view()).document?.origin)()).resolves.toBe('user'));
+    await user.click(within(group).getByRole('button', { name: 'Nächstes Dokument' }));
+    await waitFor(() => expect(within(header()).getByText('Angebot.pdf')).toBeInTheDocument());
+    expect(await within(header()).findByRole('button', { name: /^Dokument 2 von 3/ })).toBeInTheDocument();
+    const v = await mock.view();
+    expect(v.batch?.open_item).toBe(v.document?.doc.id);
+    expect(v.batch?.items.find((i) => i.name === 'Vertrag.pdf')?.status.state).toBe('positioned');
+    expect(sessions(mock.dispatched)).toEqual([]);
+  });
+});
+
+describe('Umschalter mit Vorschauen', () => {
+  const open = async (user: ReturnType<typeof renderApp>['user']) => {
+    await user.click(await within(header()).findByRole('button', { name: /^Dokument 4 von 4/ }));
+    return screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+  };
+
+  it('Karten je Dokument, das offene markiert und im Fokus; ←/→ und Eingabe wechseln, Esc schließt; axe', async () => {
+    const { mock, user } = renderApp({ view: stackView() });
+    const dialog = await open(user);
+    const current = within(dialog).getByRole('button', { name: 'Vertrag.pdf, geöffnet' });
+    expect(current).toHaveAttribute('aria-current', 'true');
+    await waitFor(() => expect(current).toHaveFocus());
+    expect(within(dialog).getByRole('button', { name: 'Scan.pdf, Abgelehnt' })).toBeDisabled();
+    expect(within(dialog).getByRole('list')).toHaveTextContent('Positioniert');
+    await expectNoAxeViolations();
+    // ← überspringt die deaktivierte Karte, → geht bis „Neu“
+    await user.keyboard('{ArrowLeft}');
+    expect(within(dialog).getByRole('button', { name: 'Auftrag.pdf öffnen' })).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(within(dialog).getByRole('button', { name: 'Angebot.pdf öffnen' })).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(within(dialog).getByRole('button', { name: 'Weitere PDFs hinzufügen' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dokumente im Stapel' })).not.toBeInTheDocument());
+    expect(nav(mock.dispatched)).toEqual([]);
+
+    const again = await open(user);
+    await user.keyboard('{ArrowLeft}{Enter}');
+    await waitFor(() => expect(nav(mock.dispatched)).toEqual([{ type: 'back_to_batch' }, { type: 'open_batch_item', doc: 2 }]));
+    await waitFor(() => expect(again).not.toBeInTheDocument());
+  });
+
+  it('das offene Dokument wählen schließt nur; „Neu“ fügt hinzu; „Stapelübersicht“ führt zurück', async () => {
+    const { mock, user } = renderApp({ view: stackView() });
+    let dialog = await open(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Vertrag.pdf, geöffnet' }));
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(nav(mock.dispatched)).toEqual([]);
+    dialog = await open(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Weitere PDFs hinzufügen' }));
+    await waitFor(() => expect(lastEvent(mock)).toMatchObject({ type: 'open_files', mode: 'add' }));
+    expect(mock.nativeCalls).toContain('pickFiles:multiple');
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    dialog = await open(user);
+    await user.click(within(dialog).getByRole('button', { name: 'Stapelübersicht' }));
+    await waitFor(() => expect(lastEvent(mock)).toEqual({ type: 'back_to_batch' }));
+    expect(sessions(mock.dispatched)).toEqual([]);
+  });
+
+  it('Mock-Kern: „Alle signieren“ führt in die Stapelübersicht und startet dort wie deren Knopf', async () => {
+    const { mock, user } = renderApp({ scenario: 'contract', pickFilesResult: [`${DIR}/Angebot.pdf`, `${DIR}/Auftrag.pdf`] });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    await user.click(await fab());
+    await user.click(await within(header()).findByRole('button', { name: /^Dokument 1 von 3/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+    expect(sessions(mock.dispatched)).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Alle signieren' }));
+    expect(await screen.findByRole('heading', { level: 1, name: '3 Dokumente', hidden: true })).toBeInTheDocument();
+    // ohne gewähltes Signiermittel wie der Knopf der Übersicht: das Menü „Signieren mit“ – die Wahl dort startet (A1)
+    expect(await screen.findByRole('menu')).toHaveTextContent('ID Austria');
+    expect(sessions(mock.dispatched)).toEqual([]);
+  });
+});
+
+describe('Stapel per Palette und ⌘/Strg+B', () => {
+  const openPalette = async () => {
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    return screen.findByRole('dialog', { name: 'Befehle' });
+  };
+
+  it('Palette: „PDF hinzufügen …“ und „Zum Stapel“ (Strg+B) mit wartenden Dokumenten', async () => {
+    const view = workspaceView(documentView(), { actions: editActions({ show_batch: true }) });
+    const { mock, user } = renderApp({ view });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    let palette = await openPalette();
+    const batch = within(palette).getByRole('menuitem', { name: /^Zum Stapel/ });
+    expect(batch).toHaveTextContent('StrgB');
+    await user.click(batch);
+    await waitFor(() => expect(lastEvent(mock)).toEqual({ type: 'show_batch' }));
+    palette = await openPalette();
+    await user.click(within(palette).getByRole('menuitem', { name: /^PDF hinzufügen …/ }));
+    await waitFor(() => expect(lastEvent(mock)).toMatchObject({ type: 'open_files', mode: 'add' }));
+  });
+
+  it('Palette: aus dem Stapel geöffnet „Zurück zum Stapel“; ohne Stapel und ohne wartende Dokumente kein Stapelbefehl', async () => {
+    const view = workspaceView(documentView(), { batch: batchData({ open_item: DOC.id }) });
+    const { mock, user, unmount } = renderApp({ view, isMac: true });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    const palette = await screen.findByRole('dialog', { name: 'Befehle' });
+    const back = within(palette).getByRole('menuitem', { name: /^Zurück zum Stapel/ });
+    expect(back).toHaveTextContent('⌘B');
+    expect(within(palette).queryByRole('menuitem', { name: /^Zum Stapel/ })).not.toBeInTheDocument();
+    await user.click(back);
+    await waitFor(() => expect(lastEvent(mock)).toEqual({ type: 'back_to_batch' }));
+    unmount();
+    renderApp({ view: workspaceView() });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    const plain = await openPalette();
+    expect(within(plain).queryByRole('menuitem', { name: /Stapel/ })).not.toBeInTheDocument();
+    expect(within(plain).queryByRole('menuitem', { name: /^Dokument wechseln …/ })).not.toBeInTheDocument();
+    expect(within(plain).getByRole('menuitem', { name: /^PDF hinzufügen …/ })).toBeInTheDocument();
+  });
+
+  it('⌘/Strg+B: „Zum Stapel“ bzw. „Zurück zum Stapel“, sonst ohne Wirkung; nicht über Dialogen', async () => {
+    const show = renderApp({ view: workspaceView(documentView(), { actions: editActions({ show_batch: true }) }) });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+    expect(lastEvent(show.mock)).toEqual({ type: 'show_batch' });
+    // über einer Rückfrage wirkt das Kürzel nicht
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    await screen.findByRole('dialog', { name: 'Befehle' });
+    const before = show.mock.dispatched.length;
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+    expect(show.mock.dispatched.length).toBe(before);
+    show.unmount();
+
+    const back = renderApp({ view: workspaceView(documentView(), { batch: batchData({ open_item: DOC.id }) }), isMac: true });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    fireEvent.keyDown(window, { key: 'b', metaKey: true });
+    expect(lastEvent(back.mock)).toEqual({ type: 'back_to_batch' });
+    back.unmount();
+
+    const none = renderApp({ view: workspaceView() });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+    expect(none.mock.dispatched.filter((e) => e.type === 'show_batch' || e.type === 'back_to_batch')).toEqual([]);
+  });
+
+  it('Palette: „Dokument wechseln …“ öffnet den Umschalter', async () => {
+    const { user } = renderApp({ view: stackView() });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    const palette = await openPalette();
+    await user.click(within(palette).getByRole('menuitem', { name: /^Dokument wechseln …/ }));
+    expect(await screen.findByRole('dialog', { name: 'Dokumente im Stapel' })).toBeInTheDocument();
+  });
+
+  it('Kürzelübersicht nennt „Zum Stapel“ mit Strg+B', async () => {
+    renderApp({ view: workspaceView() });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    fireEvent.keyDown(window, { key: '?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Tastenkürzel' });
+    const row = [...dialog.querySelectorAll<HTMLElement>('.shortcuts-row')].find((r) => r.dataset.shortcut === 'batch');
+    expect(row?.querySelector('dt')).toHaveTextContent('Zum Stapel');
+    expect([...(row?.querySelectorAll('.kbd') ?? [])].map((k) => k.textContent)).toEqual(['Strg', 'B']);
+  });
+});
+
+describe('schmale Ansicht und Mobilgeräte', () => {
+  it('der Plus-Knopf öffnet die System-Dateiauswahl (mehrere Dateien); der Zähler bleibt, die Pfeile entfallen per CSS; axe', async () => {
+    restore = emulateMedia({ narrow: true, coarse: true });
+    const { mock, user } = renderApp({ view: onMobile(stackView(), IOS), platform: 'ios' });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    await expectNoAxeViolations();
+    await user.click(await fab());
+    await waitFor(() => expect(lastEvent(mock)).toMatchObject({ type: 'open_files', mode: 'add' }));
+    expect(mock.nativeCalls).toContain('pickMobileDocuments:multiple');
+    const sent = lastEvent(mock) as Extract<UiEvent, { type: 'open_files' }>;
+    expect(sent.paths.every((p) => p.includes('/Library/Caches/import/'))).toBe(true);
+    // Miniaturen sind schmal eingeklappt – der Knopf über der Seitenansicht bleibt der Weg
+    expect(screen.queryByRole('navigation', { name: 'Seiten' })).not.toBeInTheDocument();
+    await user.click(within(header()).getByRole('button', { name: /^Dokument 4 von 4/ }));
+    expect(await screen.findByRole('dialog', { name: 'Dokumente im Stapel' })).toBeInTheDocument();
+  });
+});

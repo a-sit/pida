@@ -99,22 +99,6 @@
   color: var(--c-text-3);
   white-space: nowrap;
 }
-/* „+ PDF“ neben dem Dokumentnamen (ADR 0004 Nachtrag 9) */
-.header-add {
-  flex: none;
-  gap: 4px;
-  padding: 0 var(--sp-2);
-  border: 1px solid var(--c-border);
-  font-weight: var(--fw-semibold);
-}
-.header-add[data-pressed],
-.header-add[aria-expanded='true'] {
-  background: var(--c-hover);
-  color: var(--c-text);
-}
-.header-add .header-add-file {
-  display: none;
-}
 .header-spacer {
   flex: 1 0 0;
 }
@@ -234,20 +218,6 @@
   .header-context {
     padding-left: var(--sp-2);
   }
-  .header-add {
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    justify-content: center;
-    border-color: transparent;
-  }
-  .header-add .header-add-plus,
-  .header-add .header-add-text {
-    display: none;
-  }
-  .header-add .header-add-file {
-    display: block;
-  }
   .command-button {
     width: 36px;
     height: 36px;
@@ -302,16 +272,14 @@
   }
 }
 
-/* Telefon hochkant mit „Zurück zum Stapel“ bzw. „Zum Stapel“ in der Kopfzeile: Wortmarke, Haus-Symbol, Zurück,
-   Dokument, „+ PDF“ und die Aktionen passen knapp bzw. nicht – der Dokumentkontext schrumpft, dann liegt „+ PDF“
-   über den Aktionen (iPhone 17e, 17.10.2026: 20 px über „Prüfen“, vor dessen Entfernung; ohne „Prüfen“ auf 360-pt-
-   Telefonen noch 2 px Luft). Dann nur das Logo (Name der Schaltfläche bleibt „PIDA – Startseite“). */
+/* Telefon hochkant mit „Zum Stapel“ bzw. dem Stapelzähler in der Kopfzeile: Wortmarke, Haus-Symbol, Zurück bzw.
+   Zähler und die Aktionen passen knapp bzw. nicht (iPhone 17e, 17.10.2026). Dann nur das Logo (Name der Schaltfläche
+   bleibt „PIDA – Startseite“). */
 @media (max-width: 480px) {
-  .app-header:has(.header-back) .wordmark-text {
+  .app-header:has(.header-back, .stack-nav) .wordmark-text {
     display: none;
   }
-  /* Reflow (WCAG 1.4.10, Barrierefreiheits-Check 30.10.2026): auf 360-px-Telefonen fehlten sonst Einstellungen bzw.
-     der Schalter lag über „+ PDF“. Mit Dokument- bzw. Stapelkontext nur das Logo; das Haus-Symbol entfällt, weil die
+  /* Reflow (WCAG 1.4.10, Barrierefreiheits-Check 30.10.2026): auf 360-px-Telefonen fehlten sonst Einstellungen. Mit Dokument- bzw. Stapelkontext nur das Logo; das Haus-Symbol entfällt, weil die
      Wortmarke selbst zur Startseite führt („PIDA – Startseite“). Ohne Kontext entfällt der Untertitel. */
   .app-header:has(.header-context) .wordmark-text,
   .wordmark-tag,
@@ -320,12 +288,11 @@
   }
 }
 
-/* Finger: auch Wortmarke, Befehlsknopf und „+ PDF“ mindestens 44 × 44 px (WCAG 2.5.5, Apple HIG; das schmale
-   Layout oben setzt Befehlsknopf und „+ PDF“ auf 36 px, base.css deckt nur die allgemeinen Bedienelemente ab) */
+/* Finger: auch Wortmarke und Befehlsknopf mindestens 44 × 44 px (WCAG 2.5.5, Apple HIG; das schmale Layout oben
+   setzt den Befehlsknopf auf 36 px, base.css deckt nur die allgemeinen Bedienelemente ab; Stapelzähler: stack.css) */
 @media (pointer: coarse) {
   .brand,
-  .command-button,
-  .header-add {
+  .command-button {
     min-width: 44px;
     min-height: 44px;
   }
@@ -342,7 +309,11 @@
 /* Telefonbreite: Für den Dateinamen bleibt in der Kopfzeile kein Platz (es bliebe ein Buchstabe) – im Arbeitsbereich
    steht er in der Leiste über den Seiten (workspace.css), in den übrigen Schritten auf der Karte */
 @media (max-width: 560px) {
-  .header-context:has(.header-add) .header-doc {
+  .app[data-view='workspace'] .header-doc {
+    display: none;
+  }
+  /* ohne Zähler bzw. „Zum Stapel“ bliebe nur der Trennstrich */
+  .app[data-view='workspace'] .header-context:not(:has(.stack-nav, .header-back)) {
     display: none;
   }
 }

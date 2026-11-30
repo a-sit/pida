@@ -392,7 +392,7 @@ async fn overview_with_preanalysis_thumbnails_and_estimate() {
         assert_eq!(i.thumbnail, pdfium, "{name}: Miniatur nur mit PDFium");
         if pdfium {
             let png = core.thumbnail(i.doc).expect("Miniatur");
-            assert_eq!(png_width(&png), 96, "Breite 96 px");
+            assert_eq!(png_width(&png), 240, "Breite 240 px");
         }
     }
     if pdfium {
