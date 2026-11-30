@@ -362,15 +362,44 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
   // --- Stapel im Arbeitsbereich (ADR 0004 Nachtrag 32) -------------------------------------------
   // Dokument wechseln = „Zurück zum Stapel“ + „Eintrag öffnen“. Bis das neue Dokument lädt bzw. offen ist, bleibt
   // die Übersicht dazwischen unsichtbar (`switching` = Ziel des Wechsels; verfällt nach kurzer Zeit von selbst).
-  const switchDoc = useCallback(
-    async (doc: DocId) => {
-      setOverlay(null);
-      setSwitching(doc);
-      const ok = (await dispatch({ type: 'back_to_batch' })) && (await dispatch({ type: 'open_batch_item', doc }));
+  const inOverview = useCallback(
+    async (events: UiEvent[], reopen: DocId | null) => {
+      const fromDoc = stayDoc() !== null;
+      if (reopen !== null) {
+        setOverlay(null);
+        setSwitching(reopen);
+      }
+      let ok = !fromDoc || (await dispatch({ type: 'back_to_batch' }));
+      for (const event of events) ok = ok && (await dispatch(event));
+      if (ok && reopen !== null) ok = await dispatch({ type: 'open_batch_item', doc: reopen });
       if (!ok) setSwitching(null);
     },
     [dispatch],
   );
+  const switchDoc = useCallback((doc: DocId) => inOverview([], doc), [inOverview]);
+
+  // Mehrere PDFs auf einmal geöffnet bzw. ein geparkter Stapel fortgesetzt (Nachtrag 33): Statt der Kartenansicht
+  // öffnet sich gleich das erste Dokument, das sich öffnen lässt – der Zähler „1 von n“ zeigt den Stapel. Nur beim
+  // Eintritt von der Startseite bzw. aus dem Laden; nach einem Lauf, nach „Alle signieren“ oder dem Schließen eines
+  // Dokuments bleibt die Kartenansicht stehen.
+  const prevMain = useRef<MainView>(main);
+  const autoOpen = useRef(false);
+  const batchIdle = main === 'batch' && !!current.batch && !current.batch.running && !current.batch.summary;
+  const firstOpenable = batchIdle ? (current.batch?.items.find(isOpenable)?.doc ?? null) : null;
+  const analyzing = batchIdle && !!current.batch?.items.some((i) => i.status.state === 'analyzing');
+  useEffect(() => {
+    const from = prevMain.current;
+    prevMain.current = main;
+    if (main !== 'batch') autoOpen.current = false;
+    else if (from === 'start' || from === 'loading') autoOpen.current = batchIdle && pendingSignAll.current === 0;
+  }, [main, batchIdle]);
+  useEffect(() => {
+    if (!autoOpen.current || !batchIdle) return;
+    if (firstOpenable !== null) {
+      autoOpen.current = false;
+      void inOverview([], firstOpenable);
+    } else if (!analyzing) autoOpen.current = false;
+  }, [batchIdle, firstOpenable, analyzing, inOverview]);
   const arrived = switching !== null && (main === 'workspace' || main === 'warning') && current.batch?.open_item === switching;
   useEffect(() => {
     if (switching === null) return undefined;
@@ -571,8 +600,8 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
   }, [overlayOpen]);
 
   const ctx = useMemo<AppContextValue>(
-    () => ({ bridge, view: current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, settingsSection: section, browse, signRecent, startDemo, overlay, setOverlay, requestSign, registerSign, switchDoc, switching: switching !== null, signAllFromStack }),
-    [bridge, current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, section, browse, signRecent, startDemo, overlay, requestSign, registerSign, switchDoc, switching, signAllFromStack],
+    () => ({ bridge, view: current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, settingsSection: section, browse, signRecent, startDemo, overlay, setOverlay, requestSign, registerSign, switchDoc, inOverview, switching: switching !== null, signAllFromStack }),
+    [bridge, current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, section, browse, signRecent, startDemo, overlay, requestSign, registerSign, switchDoc, inOverview, switching, signAllFromStack],
   );
 
   const commands = useMemo(
@@ -646,7 +675,7 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
             </Suspense>
           ) : null}
           {overlay === 'qr' ? <QrPlaceholderDialog onClose={() => setOverlay(null)} /> : null}
-          {overlay === 'stack' && stack ? <StackSwitcher stack={stack} onClose={() => setOverlay(null)} /> : null}
+          {overlay === 'stack' && stack && current.batch ? <StackSwitcher batch={current.batch} onClose={() => setOverlay(null)} /> : null}
           <ShortcutsDialog isOpen={overlay === 'shortcuts'} onClose={() => setOverlay(null)} commands={commands} shortcuts={buildShortcuts(t, isMac)} />
           <Toasts toasts={toasts} onDismiss={dismiss} notices={current.notices} />
           {/* `data-live-announcer`: React Aria lässt die Region bei offenen Dialogen sichtbar (sonst inert, Ansagen gingen verloren) */}

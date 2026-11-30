@@ -44,12 +44,6 @@
   border-color: var(--c-accent);
   background: var(--c-accent-soft);
 }
-/* Stapelübersicht: am Fenster verankert (die Liste rollt darunter durch) */
-.batch-view .add-fab {
-  position: fixed;
-  right: max(var(--sp-6), env(safe-area-inset-right));
-  bottom: max(var(--sp-6), env(safe-area-inset-bottom));
-}
 @media (prefers-reduced-motion: reduce) {
   .add-fab {
     transition: none;
@@ -67,10 +61,6 @@
   }
   .workspace:has(.inspector[data-expanded]) .add-fab {
     display: none;
-  }
-  .batch-view .add-fab {
-    right: max(var(--sp-4), env(safe-area-inset-right));
-    bottom: max(var(--sp-4), env(safe-area-inset-bottom));
   }
 }
 
@@ -136,112 +126,7 @@
   }
 }
 
-/* ------------------------------------------------------------ Umschalter mit Vorschauen */
+/* ------------------------------------------------------------ Umschalter: Kartenansicht des Stapels im Dialog */
 .modal.stack-modal {
   max-width: 860px;
-}
-.stack-cards {
-  display: flex;
-  gap: var(--sp-3);
-  margin: 0;
-  padding: var(--sp-2) var(--sp-5) var(--sp-4);
-  list-style: none;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-}
-.stack-cards > li {
-  flex: none;
-  scroll-snap-align: center;
-}
-.stack-card {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 6px;
-  width: 136px;
-  padding: var(--sp-2);
-  border: 0;
-  border-radius: var(--r-4);
-  background: transparent;
-  color: var(--c-text);
-  cursor: pointer;
-}
-.stack-card[data-hovered] {
-  background: var(--c-hover);
-}
-.stack-card[data-focus-visible] {
-  outline: 2px solid var(--c-focus);
-  outline-offset: 1px;
-}
-.stack-card[data-disabled] {
-  cursor: default;
-}
-.stack-card[data-disabled] .stack-card-page,
-.stack-card[data-disabled] .stack-card-name {
-  opacity: 0.55;
-}
-.stack-card-page {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 120px;
-  height: 170px;
-  overflow: hidden;
-  border-radius: var(--r-1);
-  background: var(--c-page);
-  box-shadow:
-    0 0 0 1px var(--c-border),
-    var(--shadow-1);
-}
-.stack-card-page img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top center;
-}
-.stack-card.is-current .stack-card-page {
-  box-shadow:
-    0 0 0 3px var(--c-accent),
-    var(--shadow-2);
-}
-.stack-card-name {
-  max-width: 100%;
-  font-size: var(--fs-13);
-  font-weight: var(--fw-semibold);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.stack-card-status {
-  display: flex;
-  justify-content: center;
-  max-width: 100%;
-}
-.stack-card-new .stack-card-page {
-  border: 1.5px dashed var(--c-border-strong);
-  background: transparent;
-  box-shadow: none;
-  color: var(--c-accent);
-}
-.stack-card-new[data-hovered] .stack-card-page {
-  border-color: var(--c-accent);
-  background: var(--c-accent-soft);
-}
-.stack-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-5) var(--sp-5);
-  border-top: 1px solid var(--c-border);
-}
-@media (max-width: 760px) {
-  .stack-card {
-    width: 124px;
-  }
-  .stack-card-page {
-    width: 108px;
-    height: 153px;
-  }
 }

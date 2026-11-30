@@ -34,15 +34,11 @@ describe('Mehrfachauswahl: alle Einstiege schicken alle Pfade', () => {
     await screen.findByRole('heading', START);
     expect(screen.getByText('Mehrere PDFs auf einmal: im Dialog mit ⌘-Klick markieren, dann „Öffnen“.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'PDF auswählen' }));
-    expect(await screen.findByRole('heading', { level: 1, name: '3 Dokumente' })).toBeInTheDocument();
+    // das erste Dokument öffnet sich, der Zähler zeigt den Stapel (Nachtrag 33)
+    expect(await within(screen.getByRole('banner')).findByRole('button', { name: /^Dokument 1 von 3/ })).toBeInTheDocument();
     expect(opened(mock.dispatched)).toEqual([{ type: 'open_files', paths: PICKED }]);
     expect(mock.pickFilesCalls).toEqual([{ title: MAC_TITLE, multiple: true }]);
-    const list = screen.getByRole('list', { name: 'Dokumente im Stapel' });
-    const names = within(list)
-      .getAllByRole('listitem', { hidden: true })
-      .map((r) => ['Rechnung.pdf', 'Angebot.pdf', 'Vertrag.pdf'].find((n) => within(r).queryByText(n)))
-      .filter(Boolean);
-    expect(names).toEqual(['Rechnung.pdf', 'Angebot.pdf', 'Vertrag.pdf']);
+    expect((await mock.view()).batch?.items.map((i) => i.name)).toEqual(['Rechnung.pdf', 'Angebot.pdf', 'Vertrag.pdf']);
     await expectNoAxeViolations();
   });
 
@@ -108,17 +104,18 @@ describe('Mehrfachauswahl: Hinweise statt stillem Verwerfen', () => {
   it('schon offene Dokumente: der Kern (hier der Mock wie der Kern) meldet sie, der Stapel bleibt', async () => {
     const { mock, user } = renderApp({ pickFilesResult: PICKED });
     await user.click(await screen.findByRole('button', { name: 'PDF auswählen' }));
-    expect(await screen.findByRole('heading', { level: 1, name: '3 Dokumente' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'PDF hinzufügen' }));
+    const banner = screen.getByRole('banner');
+    expect(await within(banner).findByRole('button', { name: /^Dokument 1 von 3/ })).toBeInTheDocument();
+    await user.click(await screen.findByTestId('add-fab'));
     expect(await screen.findByText('3 der gewählten Dokumente sind bereits geöffnet und wurden nicht noch einmal hinzugefügt.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: '3 Dokumente' })).toBeInTheDocument();
+    expect(await within(banner).findByRole('button', { name: /^Dokument 1 von 3/ })).toBeInTheDocument();
     expect((await mock.view()).notices.map((n) => n.code)).toEqual(['ng-open-duplicates']);
   });
 
   it('ein Dokument doppelt in der Auswahl: Hinweis mit Namen', async () => {
     const { user } = renderApp({ pickFilesResult: [PICKED[0] ?? '', PICKED[1] ?? '', PICKED[0] ?? ''] });
     await user.click(await screen.findByRole('button', { name: 'PDF auswählen' }));
-    expect(await screen.findByRole('heading', { level: 1, name: '2 Dokumente' })).toBeInTheDocument();
+    expect(await within(screen.getByRole('banner')).findByRole('button', { name: /^Dokument 1 von 2/ })).toBeInTheDocument();
     expect(await screen.findByText('„Rechnung.pdf“ ist bereits geöffnet und wurde nicht noch einmal hinzugefügt.')).toBeInTheDocument();
   });
 });

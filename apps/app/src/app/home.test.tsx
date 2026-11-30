@@ -34,7 +34,7 @@ describe('Haus-Symbol in der Kopfzeile', () => {
     await expectNoAxeViolations();
   });
 
-  it('Stapel: ohne Rückfrage, „Stapel · 4 Dokumente“ in Bearbeitung, „Weiter bearbeiten“ führt zurück in die Übersicht', async () => {
+  it('Stapel: ohne Rückfrage, „Stapel · 4 Dokumente“ in Bearbeitung, „Weiter bearbeiten“ öffnet das erste Dokument des Stapels', async () => {
     const { mock, user } = renderApp({ scenario: 'batch', settings: settings() });
     await screen.findByRole('list', { name: 'Dokumente im Stapel' });
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Zur Startseite' }));
@@ -42,8 +42,9 @@ describe('Haus-Symbol in der Kopfzeile', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(card).toHaveTextContent('Stapel · 4 Dokumente');
     await user.click(within(card).getByRole('button', { name: 'Weiter bearbeiten' }));
-    const list = await screen.findByRole('list', { name: 'Dokumente im Stapel' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
+    // weiter im ersten Dokument des Stapels, das sich öffnen lässt (Nachtrag 33)
+    expect(await within(screen.getByRole('banner')).findByRole('button', { name: /^Dokument 1 von 4/ })).toBeInTheDocument();
+    expect((await mock.view()).batch?.items).toHaveLength(4);
     expect(mock.dispatched.filter((e) => e.type === 'go_home' || e.type === 'resume_parked').map((e) => e.type)).toEqual(['go_home', 'resume_parked']);
   });
 

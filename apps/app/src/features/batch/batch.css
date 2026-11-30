@@ -11,13 +11,6 @@
   margin: 0 auto;
   padding: var(--sp-10) var(--sp-8) 96px;
 }
-.batch-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--sp-5);
-}
 .batch-titles {
   display: grid;
   gap: var(--sp-2);
@@ -84,34 +77,34 @@
 .batch-summary {
   animation: modal-in var(--dur-3) var(--ease-out);
 }
+/* Karten je Dokument (Nachtrag 32 und 33): erste Seite, Name, Seiten · Größe, Status; Papierkorb oben rechts */
 .batch-list {
   display: grid;
-  overflow: hidden;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: var(--sp-3);
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--c-border);
-  border-radius: var(--r-5);
-  background: var(--c-surface);
 }
-.batch-row {
+.batch-card {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px 120px;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-2);
+  align-content: start;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: var(--sp-2);
+  border-radius: var(--r-4);
   transition: background-color var(--dur-2) var(--ease-out);
 }
-.batch-row + .batch-row {
-  border-top: 1px solid var(--c-border);
-}
-.batch-row.is-active {
+.batch-card.is-active {
   background: color-mix(in srgb, var(--c-info-soft) 70%, transparent);
 }
-.batch-row-main {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
+.batch-card-main {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
   min-width: 0;
   padding: 6px;
   border: 0;
@@ -119,21 +112,30 @@
   background: none;
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: center;
 }
-button.batch-row-main {
+button.batch-card-main {
   cursor: pointer;
 }
-.batch-row-main[data-hovered] {
+button.batch-card-main[data-hovered] {
   background: var(--c-hover);
+}
+button.batch-card-main[data-focus-visible] {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 1px;
+}
+button.batch-card-main[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 .batch-thumb {
   position: relative;
-  flex: none;
-  width: 46px;
-  height: 65px;
+  display: grid;
+  place-items: center;
+  width: 120px;
+  height: 170px;
   overflow: hidden;
-  border-radius: 2px;
+  border-radius: var(--r-1);
   background: var(--c-page);
   box-shadow:
     0 0 0 1px var(--c-border),
@@ -155,45 +157,80 @@ button.batch-row-main {
   color: #3a414d;
   backdrop-filter: blur(1.5px);
 }
-.batch-row-text {
-  display: grid;
-  min-width: 0;
+.batch-card.is-current .batch-thumb {
+  box-shadow:
+    0 0 0 3px var(--c-accent),
+    var(--shadow-2);
 }
-.batch-row-name {
+.batch-card-name {
+  max-width: 100%;
+  font-size: var(--fs-13);
   font-weight: var(--fw-semibold);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.batch-row-meta {
+.batch-card-meta {
   font-size: var(--fs-12);
   color: var(--c-text-3);
 }
-.batch-row-status {
+.batch-card-status {
   display: grid;
-  justify-items: start;
+  justify-items: center;
   gap: 2px;
+  max-width: 100%;
   min-width: 0;
+  text-align: center;
 }
-.batch-row-detail {
+.batch-card-detail {
   font-size: var(--fs-12);
   color: var(--c-text-3);
   overflow-wrap: anywhere;
 }
-.batch-row-action {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--sp-2);
-}
-.batch-row-remove {
+.batch-card-remove {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
   color: var(--c-text-3);
+  box-shadow: var(--shadow-1);
 }
-.batch-row-remove[data-hovered] {
+.batch-card-remove[data-hovered] {
   color: var(--c-danger, var(--c-text));
 }
-.batch-row-caret {
-  color: var(--c-text-3);
+/* Karte „Neu“: PDFs hinzufügen */
+.batch-card.is-new .batch-thumb {
+  border: 1.5px dashed var(--c-border-strong);
+  background: transparent;
+  box-shadow: none;
+  color: var(--c-accent);
+}
+.batch-card.is-new button[data-hovered] .batch-thumb {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+}
+.app[data-drag] .batch-card.is-new .batch-thumb {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+}
+.batch-actions {
+  justify-content: flex-end;
+}
+
+/* Umschalter über dem Arbeitsbereich: dieselbe Ansicht im Dialog */
+.batch-view.is-overlay {
+  max-width: none;
+  margin: 0;
+  padding: 0 0 var(--sp-5);
+  gap: var(--sp-4);
+  overflow: auto;
+}
+.batch-view.is-overlay > :not(.dialog-header) {
+  margin-inline: var(--sp-5);
+}
+.batch-view.is-overlay .batch-facts {
+  margin-top: 0;
 }
 
 /* ------------------------------------------------------------ Startdialog */
@@ -241,20 +278,6 @@ button.batch-row-main {
 }
 
 /* ------------------------------------------------------------ Responsiv (wie im Prototyp) */
-@media (max-width: 860px) {
-  .batch-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .batch-row-status {
-    grid-column: 1;
-    grid-row: 2;
-    padding: 0 0 var(--sp-2) 72px;
-  }
-  .batch-row-action {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-}
 @media (max-width: 760px) {
   .batch-view {
     padding: var(--sp-6) var(--gutter) 96px;
@@ -274,43 +297,33 @@ button.batch-row-main {
     white-space: nowrap;
   }
 }
-/* Stapel schmal: Dateiname über die volle Breite, Status und Aktion darunter. Öffnet die Zeile per Tipp
-   (`has-caret`), entfällt nur der Pfeil – der Papierkorb („aus dem Stapel entfernen“) steht dann rechts neben
-   dem Namen (vorher war er auf Telefonen mit dem Pfeil ausgeblendet, Emulator-Abnahme 16.10.2026) */
+/* Telefon: zwei Karten je Zeile */
 @media (max-width: 520px) {
-  .batch-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0;
-    padding-bottom: var(--sp-3);
+  .batch-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .batch-row-main {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .batch-row-status {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    padding: 0 0 0 72px;
-  }
-  .batch-row-action {
-    grid-column: 1 / -1;
-    grid-row: 3;
-    justify-content: flex-start;
-    padding: var(--sp-2) 0 0 72px;
-  }
-  .batch-row-action.has-caret {
-    grid-column: 2;
-    grid-row: 1;
-    padding: 0;
-  }
-  .batch-row-action.has-caret .batch-row-caret,
-  .batch-row-action:empty {
-    display: none;
+  .batch-thumb {
+    width: 108px;
+    height: 153px;
   }
 }
 @media (forced-colors: active) {
-  .batch-row.is-active {
+  .batch-card.is-active {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
+}
+
+/* Umschalter: „Alle signieren“ bleibt beim Rollen am unteren Rand sichtbar (viele Dokumente, Telefon) */
+.batch-view.is-overlay .batch-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: 0;
+  padding: var(--sp-3) var(--sp-5);
+  border-top: 1px solid var(--c-border);
+  background: var(--c-surface);
+}
+.batch-view.is-overlay {
+  padding-bottom: 0;
 }
