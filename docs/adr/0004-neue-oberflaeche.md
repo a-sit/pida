@@ -3931,3 +3931,40 @@ eine neue Version gibt. Dazu zwei kleine Wünsche des Auftraggebers: ↵ im Arbe
 
 Tests: `crates/core-api/tests/about.rs` (`mobile_announces_only_versions_released_to_the_store`),
 `features/start/start.test.tsx`, `features/settings/about.test.tsx`, `features/workspace/workspace.test.tsx`.
+
+### Nachtrag 32 (30.11.2026): Ein Plus-Knopf zum Hinzufügen, Zähler und Umschalter für die Dokumente des Stapels
+
+Anlass (Rückmeldung des Auftraggebers): „PDF hinzufügen“ gab es im Arbeitsbereich zweimal – „+ PDF“ in der Kopfzeile
+(mit Menü) und eine Kachel unter den Seitenminiaturen. Die Kachel las sich wie „Seite hinzufügen“, der Knopf oben war
+nicht intuitiv. Ersetzt die Bedienelemente aus Nachtrag 9; die Ereignisse des Kerns bleiben unverändert.
+
+- **Runder Plus-Knopf** (`features/stack/AddFab.tsx`): der eine Ort zum Hinzufügen, schwebend unten rechts über der
+  Seitenansicht (schmal: über dem Bottom-Sheet, dessen Höhe der Arbeitsbereich als `--sheet-h` misst) und in der
+  Stapelübersicht. Ein Klick öffnet direkt die Dateiauswahl (`open_files { mode: add }`), kein Menü. „+ PDF“ der
+  Kopfzeile, die Kachel der Miniaturleiste und der Knopf „PDF hinzufügen“ der Stapelübersicht entfallen.
+- **Man bleibt im Dokument:** Der Kern macht aus dem offenen Dokument und den neuen einen Stapel und zeigt dessen
+  Übersicht (Nachtrag 9). Die Oberfläche öffnet das Dokument sofort wieder (`open_batch_item`; seine Platzierung ist
+  der Plan des Eintrags) und zeigt die Übersicht dazwischen nicht. Sichtbar ändert sich nur die Kopfzeile: der Zähler.
+- **Ablegen:** In den Arbeitsbereich gezogene PDFs wirken wie der Plus-Knopf (vorher nur auf der Kachel; anderswo kamen
+  sie still in die Warteschlange). Von außen übergebene Dateien („Öffnen mit“, zweite Instanz) bleiben wie bisher.
+- **Zähler mit Pfeilen** (`StackCounter`): „‹ 2 von 3 ›“ in der Kopfzeile für ein aus dem Stapel geöffnetes Dokument,
+  an Stelle des Pfeils „Zurück zum Stapel“. Auch der Knopf unter „Signieren“ führt mit mehreren Dokumenten nicht mehr
+  in die Übersicht: „Alle n Dokumente im Stapel“ öffnet den Umschalter, ebenso ⌘/Strg+B (auf und zu) und der
+  Palettenbefehl, der dann „Dokument wechseln …“ heißt. Die Pfeile wechseln zum
+  vorigen bzw. nächsten Dokument, das sich öffnen lässt (signierte und abgelehnte überspringt der Wechsel).
+  Telefonbreite: nur der Zähler („2/3“).
+- **Umschalter mit Vorschauen** (`StackSwitcher`, Klick auf den Zähler bzw. Palette „Dokument wechseln …“): Karten mit
+  erster Seite, Name und Status; ←/→, Pos1/Ende, Eingabe; Esc bzw. Klick daneben schließt. Letzte Karte „Neu“ = Plus-
+  Knopf. Unten „Stapelübersicht“ und „Alle signieren“ – letzteres führt in die Übersicht und löst dort deren Knopf aus
+  (A1 bleibt: ausdrückliche Aktion; Signiermittel, Ordnerwahl und vorhandene Dateien fragt die Übersicht wie gewohnt).
+- **Wechsel = zwei Ereignisse:** `back_to_batch` (die Platzierung wird Plan des Eintrags), dann `open_batch_item`. Ein
+  eigenes Ereignis des Kerns war dafür nicht nötig; die Übersicht dazwischen blendet die Shell aus (`switching`).
+- **„Anderes PDF öffnen“** steht nicht mehr am Plus: Ersetzen ist etwas anderes als Hinzufügen. Weg dorthin: Startseite
+  (Haus-Symbol; die offene Arbeit wird geparkt) bzw. ⌘/Strg+O. `open_files { mode: replace }` bleibt im Kern.
+- **Miniaturen des Stapels** sind 240 statt 96 px breit (`THUMB_WIDTH_PX`), damit die Karten des Umschalters auch auf
+  hochauflösenden Anzeigen scharf sind.
+- **Bleibt:** Die Stapelübersicht ist weiterhin die Ansicht für mehrere auf einmal geöffnete PDFs, für den Lauf
+  (Fortschritt) und die Zusammenfassung; dort lassen sich Einträge auch entfernen.
+
+Tests: `features/stack/stack.test.tsx`, `features/batch/batch.test.tsx`, `app/multi.test.tsx`,
+`styles/mobile-css.test.ts`.

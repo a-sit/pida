@@ -80,6 +80,12 @@ afterEach(() => {
   restore = null;
 });
 
+/** Aus einem Stapeldokument in die Übersicht: Umschalter (unter „Signieren“) › „Stapelübersicht“ (Nachtrag 32). */
+async function toOverview(user: { click: (el: Element) => Promise<void> }) {
+  await user.click(within(screen.getByRole('complementary', { name: 'Signatur' })).getByRole('button', { name: /^Alle \d+ Dokumente im Stapel$/ }));
+  await user.click(within(await screen.findByRole('dialog', { name: 'Dokumente im Stapel' })).getByRole('button', { name: 'Stapelübersicht' }));
+}
+
 describe('Stapelübersicht (E2.1)', () => {
   it('vier Dateien: Miniatur, Seiten, Größe, Status (abgelehnt, QR → positioniert), Schätzung, Kopfzeile; axe', async () => {
     const { list, mock } = await openBatch();
@@ -193,7 +199,7 @@ describe('Stapelübersicht (E2.1)', () => {
     await user.click(within(offer).getByRole('button', { name: 'Prüfen' }));
     await user.click(await screen.findByRole('button', { name: 'Trotzdem signieren' }));
     await screen.findByRole('application', { name: 'Signaturblock' });
-    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Zurück zum Stapel' }));
+    await toOverview(user);
     const back = await screen.findByRole('list', { name: 'Dokumente im Stapel' });
     // automatisch platziert, nichts verändert: kein Plan → „Bereit“ (Kern: `BatchItem::settle`)
     expect(within(row(back, 'Angebot_2026-118.pdf')).getByText('Bereit')).toBeInTheDocument();
@@ -392,15 +398,17 @@ describe('Einzeldokument aus dem Stapel (E2.6)', () => {
     await user.click(within(row(list, 'Angebot_2026-118.pdf')).getByRole('button', { name: '„Angebot_2026-118.pdf“ öffnen und positionieren' }));
     const sticker = await screen.findByRole('application', { name: 'Signaturblock' });
     expect(screen.getByRole('banner')).toHaveTextContent('Angebot_2026-118.pdf');
-    // „Zurück zum Stapel“ als Pfeil in der Kopfzeile und unter „Signieren“
-    expect(screen.getAllByRole('button', { name: 'Zurück zum Stapel' })).toHaveLength(2);
+    // kein „Zurück zum Stapel“ mehr: unter „Signieren“ der Umschalter, in der Kopfzeile der Zähler mit Pfeilen (Nachtrag 32)
+    expect(screen.queryByRole('button', { name: 'Zurück zum Stapel' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Alle 4 Dokumente im Stapel' })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('group', { name: 'Dokumente im Stapel' })).toBeInTheDocument();
     const before = (await mock.view()).document?.placement;
     fireEvent.keyDown(sticker, { key: 'ArrowUp' });
     await waitFor(() => expect((async () => (await mock.view()).document?.origin)()).resolves.toBe('user'));
     const moved = (await mock.view()).document?.placement;
     expect(moved?.y).toBeCloseTo((before?.y ?? 0) + 15);
     // Zurück (Knopf im Inspektor; die Kopfzeile hat denselben als Pfeil)
-    await user.click(within(screen.getByRole('complementary', { name: 'Signatur' })).getByRole('button', { name: 'Zurück zum Stapel' }));
+    await toOverview(user);
     const back = await screen.findByRole('list', { name: 'Dokumente im Stapel' });
     const offer = row(back, 'Angebot_2026-118.pdf');
     expect(within(offer).getByText('Positioniert')).toBeInTheDocument();
@@ -436,11 +444,14 @@ describe('Einzeldokument aus dem Stapel (E2.6)', () => {
     expect(await screen.findByText('3 von 4 signiert, 1 abgelehnt')).toBeInTheDocument();
   });
 
-  it('weitere Dateien während eines Einzeldokuments: Hinweis und „Zum Stapel“ (aktuelle Platzierung als Plan)', async () => {
+  it('weitere Dateien von außen („Öffnen mit“) während eines Einzeldokuments: Hinweis und „Zum Stapel“ (aktuelle Platzierung als Plan)', async () => {
     const { mock, user } = renderApp({ settings: settings(), pickFilesResult: [`${DIR}/Vertrag.pdf`] });
     await user.click(await screen.findByRole('button', { name: 'PDF auswählen' }));
     await screen.findByRole('application', { name: 'Signaturblock' });
-    act(() => mock.simulateFileDrag({ type: 'drop', paths: [`${DIR}/Angebot.pdf`], x: 1, y: 1 }));
+    // von außen übergeben (ohne `mode`); im Fenster abgelegte Dateien fügen dagegen wie der Plus-Knopf hinzu (stack.test.tsx)
+    await act(async () => {
+      await mock.dispatch({ type: 'open_files', paths: [`${DIR}/Angebot.pdf`] });
+    });
     expect(await screen.findByText('Ein weiteres Dokument wurde hinzugefügt.')).toBeInTheDocument();
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Zum Stapel' }));
     const list = await screen.findByRole('list', { name: 'Dokumente im Stapel' });
@@ -657,7 +668,7 @@ describe('Automatische Positionierung im Stapel (Nachtrag 8)', () => {
     const sticker = await screen.findByRole('application', { name: 'Signaturblock' });
     fireEvent.keyDown(sticker, { key: 'ArrowUp' });
     await waitFor(() => expect((async () => (await mock.view()).document?.origin)()).resolves.toBe('user'));
-    await user.click(within(screen.getByRole('complementary', { name: 'Signatur' })).getByRole('button', { name: 'Zurück zum Stapel' }));
+    await toOverview(user);
     const back = await screen.findByRole('list', { name: 'Dokumente im Stapel' });
     expect(within(row(back, 'Angebot_2026-118.pdf')).getByText('Seite 2, selbst platziert')).toBeInTheDocument();
     expect((await mock.view()).batch?.manual_plans).toBe(1);

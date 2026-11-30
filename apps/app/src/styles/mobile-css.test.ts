@@ -73,10 +73,15 @@ describe('Mobile-Stile', () => {
 
   it('Fingerziele ≥ 44 px', () => {
     // auf allen Finger-Geräten (auch Tablets): Mindestmaße überstimmen die 36 px der schmalen Kopfzeile
-    const shell = ruleInMedia(read('app/shell.css'), '(pointer: coarse)', '.header-add');
+    const shell = ruleInMedia(read('app/shell.css'), '(pointer: coarse)', '.command-button');
     expect(shell).toMatch(/min-width: 44px/);
     expect(shell).toMatch(/min-height: 44px/);
-    expect(read('app/shell.css')).toMatch(/\.brand,\s*\.command-button,\s*\.header-add \{\s*min-width: 44px;/);
+    expect(read('app/shell.css')).toMatch(/\.brand,\s*\.command-button \{\s*min-width: 44px;/);
+    // Stapelzähler der Kopfzeile und runder Plus-Knopf (ADR 0004 Nachtrag 32)
+    const stack = read('features/stack/stack.css');
+    expect(ruleInMedia(stack, '(pointer: coarse)', '.stack-count')).toMatch(/min-height: 44px/);
+    expect(topRule(stack, '.add-fab')).toMatch(/width: 56px;\s*height: 56px;/);
+    expect(ruleInMedia(stack, '(max-width: 760px)', '.canvas .add-fab')).toMatch(/bottom: calc\(var\(--sheet-h, 160px\) \+ var\(--sp-3\)\);/);
     const components = read('styles/components.css');
     expect(ruleInMedia(components, '(pointer: coarse)', '.toast-close')).toMatch(/height: 44px/);
     expect(ruleInMedia(components, '(pointer: coarse)', '.search-clear')).toMatch(/height: 44px/);
@@ -156,8 +161,10 @@ describe('Mobile-Stile', () => {
     expect(topRule(read('styles/components.css'), '.details-trigger')).toMatch(/text-align: start;/);
   });
 
-  it('Kopfzeile hochkant mit „Zurück zum Stapel“: nur das Logo, damit „+ PDF“ nicht über „Prüfen“ liegt', () => {
-    expect(ruleInMedia(read('app/shell.css'), '(max-width: 480px)', '.app-header:has(.header-back) .wordmark-text')).toMatch(/display: none;/);
+  it('Kopfzeile hochkant mit „Zum Stapel“ bzw. dem Stapelzähler: nur das Logo, damit nichts über den Aktionen liegt', () => {
+    expect(ruleInMedia(read('app/shell.css'), '(max-width: 480px)', '.app-header:has(.header-back, .stack-nav) .wordmark-text')).toMatch(/display: none;/);
+    // Telefonbreite: nur der Zähler, die Pfeile entfallen
+    expect(ruleInMedia(read('features/stack/stack.css'), '(max-width: 560px)', '.stack-arrow')).toMatch(/display: none;/);
     expect(read('app/Header.tsx')).toMatch(/className="header-back"/);
   });
 

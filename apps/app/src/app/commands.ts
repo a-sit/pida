@@ -11,6 +11,7 @@ import type { ComponentType } from 'react';
 import type { Translator } from '../i18n/catalog';
 import type { OpenFilesMode, UiEvent, ViewState } from '../core/types';
 import { webProfile } from '../core/web-profile';
+import { stackInfo } from '../features/stack/stack';
 import { IconFilePlus, IconFolder, IconGlobe, IconHome, IconKeyboard, IconLayers, IconMonitor, IconMoon, IconPlay, IconQr, IconSettings, IconSignature, IconSun } from '../ui/Icons';
 import type { SettingsSectionId, ShellOverlay } from './context';
 import type { Theme } from './theme';
@@ -189,6 +190,8 @@ export function buildCommands(deps: CommandDeps): CommandEntry[] {
         return () => void deps.browse('add');
       case 'batch':
         return () => {
+          // mit mehreren Dokumenten im Stapel: der Umschalter mit den Vorschauen (Nachtrag 32)
+          if (stackInfo(deps.view)) return deps.setOverlay('stack');
           const nav = batchNav(deps.view);
           if (nav) void deps.dispatch({ type: nav === 'back' ? 'back_to_batch' : 'show_batch' });
         };
@@ -219,7 +222,7 @@ export function buildCommands(deps: CommandDeps): CommandEntry[] {
     }
   };
   // aus der Übersicht geöffnet: „Zurück zum Stapel“ statt „Zum Stapel“ (gleiches Kürzel)
-  const label = (c: CommandSpec) => (c.id === 'batch' && batchNav(view) === 'back' ? 'ng-ui-shell-cmd-batch-back' : c.label);
+  const label = (c: CommandSpec) => (c.id !== 'batch' ? c.label : stackInfo(view) ? 'ng-ui-shell-cmd-switch' : batchNav(view) === 'back' ? 'ng-ui-shell-cmd-batch-back' : c.label);
   return COMMANDS.map((c) => ({
     id: c.id,
     group: c.group,

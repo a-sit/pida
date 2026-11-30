@@ -2,16 +2,15 @@
  * Seitenminiaturen (Gestalt aus dem Prototyp). Kacheln des Kerns mit kleinem Maßstab, geladen nur in der
  * Nähe der sichtbaren Miniaturen; Klick springt zur Seite, die Seite mit dem Signaturblock ist markiert.
  *
- * Unten in der Leiste ein dezentes „+ PDF hinzufügen“ (ADR 0004 Nachtrag 9): Klick wie „Weitere PDFs
- * hinzufügen“ in der Kopfzeile (`open_files { mode: 'add' }`); abgelegte Dateien laufen über den Drop-Weg der
- * Shell (`data-add-drop`, `App.tsx`) mit derselben Wirkung.
+ * Die Leiste zeigt nur Seiten: „PDF hinzufügen“ ist der runde Plus-Knopf über der Seitenansicht (`AddFab`, ADR 0004
+ * Nachtrag 32) – eine Kachel hier las sich wie „Seite hinzufügen“.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Button, type PressEvent } from 'react-aria-components';
 import { useApp } from '../../app/context';
 import { tileScale } from '../../core/bridge';
-import { isMobile, type DocumentView } from '../../core/types';
-import { IconPlus, IconSignature } from '../../ui/Icons';
+import type { DocumentView } from '../../core/types';
+import { IconSignature } from '../../ui/Icons';
 import { blockItems, rectToBox } from './placement';
 
 const THUMB_W = 104;
@@ -52,8 +51,7 @@ export function Thumbnails({
   /** Seite gewählt; `pointerType` sagt, ob mit Finger/Maus oder Tastatur bzw. Bildschirmleser (Fokus danach) */
   onSelect: (i: number, pointerType: PressEvent['pointerType']) => void;
 }) {
-  const { t, bridge, view, browse } = useApp();
-  const addable = doc.phase === 'editing' || doc.phase === 'warning';
+  const { t, bridge } = useApp();
   const ref = useRef<HTMLElement>(null);
   const [root, setRoot] = useState<HTMLElement | null>(null);
   useEffect(() => setRoot(ref.current), []);
@@ -95,19 +93,6 @@ export function Thumbnails({
           );
         })}
       </ol>
-      {addable ? (
-        <div className="thumbs-add" data-add-drop="">
-          <Button className="thumbs-add-btn" onPress={() => void browse('add')} isDisabled={!view.actions.open_files} data-testid="thumbs-add">
-            <IconPlus size={16} />
-            <span>{t.t('ng-ui-ws-thumbs-add')}</span>
-          </Button>
-          {isMobile(view) ? null : (
-            <span className="thumbs-add-hint" aria-hidden="true">
-              {t.t('ng-ui-ws-thumbs-add-hint')}
-            </span>
-          )}
-        </div>
-      ) : null}
     </nav>
   );
 }

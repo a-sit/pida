@@ -31,6 +31,7 @@
 import { useId, useRef, useState } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
 import { useApp } from '../../app/context';
+import { stackInfo } from '../stack/stack';
 import { tileScale } from '../../core/bridge';
 import { defaultDocumentDetection } from '../../core/defaults';
 import { isMobile, type BlockSlotView, type DocumentView, type Lang, type StepView } from '../../core/types';
@@ -68,7 +69,7 @@ export function Inspector({
   signMode: boolean;
   onSign: () => void;
 }) {
-  const { t, view, dispatch, openSettings, bridge } = useApp();
+  const { t, view, dispatch, openSettings, bridge, setOverlay } = useApp();
   const { mod, enter } = useModKey();
   const a11y = accessibilityOf(view);
   // Bottom-Sheet: beginnt die Platzierung mit der Methodenwahl, ist es gleich aufgeklappt
@@ -103,6 +104,8 @@ export function Inspector({
     detection.pdfa_decision === 'detected' ? t.t('ng-ui-insp-detect-pdfa') : detection.pdfa_decision === 'forced' ? t.t('ng-ui-insp-detect-pdfa-forced') : null;
   // aus der Stapelübersicht geöffnet: „Zurück zum Stapel“ (Platzierung wird als Plan gemerkt, §3.8)
   const backToBatch = view.batch?.open_item === doc.doc.id;
+  // mit mehreren Dokumenten im Stapel: der Umschalter mit den Vorschauen statt der Stapelübersicht (Nachtrag 32)
+  const stack = stackInfo(view) !== null;
   const newPageReason = !c.new_page_allowed ? (reason('ng-constraint-signed') ?? reason('ng-constraint-certified') ?? t.t('ng-ui-insp-new-page-locked')) : null;
   const invisibleReason = !c.visible_allowed ? (reason('ng-constraint-invisible-profile') ?? null) : null;
   // Platzierung ohne Vorschau (docs/analyse/06): mit „Barrierefreie Bedienung“ als erster Abschnitt, sonst eingeklappt
@@ -506,7 +509,11 @@ export function Inspector({
           >
             <Keys keys={[mod, enter]} decorative />
           </AccessButton>
-          {backToBatch || view.actions.show_batch ? (
+          {stack ? (
+            <Button variant="ghost" size="sm" className="insp-back" onPress={() => setOverlay('stack')} isDisabled={!editable}>
+              {t.t('ng-ui-stack-show', { n: view.batch?.items.length ?? 0 })}
+            </Button>
+          ) : backToBatch || view.actions.show_batch ? (
             <Button variant="ghost" size="sm" className="insp-back" onPress={() => void dispatch({ type: backToBatch ? 'back_to_batch' : 'show_batch' })} isDisabled={!editable}>
               {t.t(backToBatch ? 'ng-ui-batch-back' : 'ng-ui-batch-show')}
             </Button>

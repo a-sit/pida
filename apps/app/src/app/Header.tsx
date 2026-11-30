@@ -1,7 +1,8 @@
 /**
  * Kopfzeile (Gestalt aus dem Prototyp, ADR 0004 §3 „Informationsarchitektur“): Wortmarke (→ Start, ohne
- * „Prototyp“-Plakette), Dokumentkontext (Name, Seiten, Größe; aus dem Stapel geöffnet mit „Zurück zum
- * Stapel“; daneben „+ PDF“ mit „Weitere PDFs hinzufügen“ und „Anderes PDF öffnen“, Nachtrag 9) bzw.
+ * „Prototyp“-Plakette), Dokumentkontext (Name, Seiten, Größe; aus dem Stapel geöffnet mit dem Zähler „‹ 2 von 3 ›“
+ * – Pfeile wechseln das Dokument, der Zähler öffnet den Umschalter, Nachtrag 32; mit wartenden Dokumenten ohne
+ * Stapel „Zum Stapel“) bzw.
  * Stapelkontext („Stapel · 4 Dokumente“), Schalter „Barrierefreie Bedienung“ (docs/analyse/06), „Befehle ⌘K“, DE/EN (`set_ui_language`), Farbschema (lokal je Gerät)
  * und Einstellungen (`actions.settings`). Kein Knopf „Prüfen“: den Prüfmodus gibt es nicht mehr (ADR 0004
  * Nachtrag 15).
@@ -14,7 +15,7 @@ import { isMobile } from '../core/types';
 import { A11ySwitch } from '../features/accessibility/A11ySwitch';
 import { HELP_AVAILABLE } from '../features/help';
 import { PALETTE_AVAILABLE } from '../features/palette';
-import { AddPdfMenu } from '../features/workspace';
+import { StackCounter, stackInfo } from '../features/stack';
 import { formatSize } from '../features/workspace/placement';
 import { IconButton, Keys, Segmented, useModKey } from '../ui/controls';
 import { IconArrowLeft, IconCheck, IconFileText, IconHelp, IconHome, IconLayers, IconMonitor, IconMoon, IconSearch, IconSettings, IconSun } from '../ui/Icons';
@@ -24,7 +25,7 @@ import { useApp } from './context';
 import type { Theme } from './theme';
 
 export function Header({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
-  const { t, view, dispatch, openSettings, openHelp, setOverlay } = useApp();
+  const { t, view, dispatch, openSettings, openHelp, setOverlay, switching } = useApp();
   const { mod } = useModKey();
   const doc = view.document;
   const mobile = isMobile(view);
@@ -37,6 +38,8 @@ export function Header({ theme, onTheme }: { theme: Theme; onTheme: (theme: Them
   const batch = view.batch;
   // aus dem Stapel geöffnet (`return_to_batch`) bzw. weitere Dokumente in der Warteschlange (`show_batch`)
   const nav = doc ? batchNav(view) : null;
+  // aus dem Stapel geöffnet, mindestens zwei Einträge: Zähler mit Pfeilen statt „Zurück zum Stapel“ (Nachtrag 32)
+  const stack = stackInfo(view);
 
   return (
     <header className="app-header">
@@ -50,7 +53,9 @@ export function Header({ theme, onTheme }: { theme: Theme; onTheme: (theme: Them
       ) : null}
       {doc && doc.phase !== 'done' ? (
         <div className="header-context">
-          {nav ? (
+          {stack ? (
+            <StackCounter stack={stack} />
+          ) : nav ? (
             <IconButton label={t.t(nav === 'back' ? 'ng-ui-batch-back' : 'ng-ui-batch-show')} className="header-back" onPress={() => void dispatch({ type: nav === 'back' ? 'back_to_batch' : 'show_batch' })}>
               <IconArrowLeft size={18} />
             </IconButton>
@@ -62,10 +67,8 @@ export function Header({ theme, onTheme }: { theme: Theme; onTheme: (theme: Them
               {t.t('ng-ui-shell-doc-info', { pages: t.t('ng-ui-shell-pages', { n: pages }), size: formatSize(doc.size_bytes, t.lang) })}
             </span>
           </span>
-          {/* „+ PDF“ nur, solange das Dokument bearbeitet wird (beim Signieren liegt die Karte darüber) */}
-          {doc.phase === 'editing' || doc.phase === 'warning' ? <AddPdfMenu doc={doc} /> : null}
         </div>
-      ) : !doc && batch ? (
+      ) : !doc && batch && !switching ? (
         <div className="header-context">
           <span className="header-doc">
             <IconLayers size={17} className="header-doc-icon" />

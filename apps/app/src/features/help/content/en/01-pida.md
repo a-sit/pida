@@ -49,7 +49,8 @@ Republic of Austria or of A-Trust GmbH.
   or Ctrl+D, in the browser ⌥⇧D or Alt+Shift+D; also in the command palette and via “Try it with
   the demo document” on the start page. The signature is genuine, but the document has no legally relevant content.
 - **Batch:** several PDFs at once – log in to ID Austria once and confirm each document individually. Protected or
-  damaged files are skipped.
+  damaged files are skipped. Add more PDFs with the round plus button at the bottom right; the arrows next to the
+  counter in the header (“1 of 3”) switch between documents, and a click on the counter shows all of them with a preview.
 - **Signature block:** profiles “Standard (small)”, “Official signature” and more from PDF-AS, language of the
   signature block (German/English), your own emblem (default: the PIDA seal), note text – with a preview under
   Settings › Signature block.

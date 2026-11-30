@@ -1,0 +1,247 @@
+/*
+ * Stapel im Arbeitsbereich (ADR 0004 Nachtrag 32): runder Plus-Knopf, Zähler mit Pfeilen, Umschalter mit Vorschauen.
+ */
+
+/* ------------------------------------------------------------ Runder Plus-Knopf „PDF hinzufügen“ */
+.add-fab {
+  position: absolute;
+  z-index: 5;
+  right: var(--sp-5);
+  bottom: var(--sp-5);
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 1px solid var(--c-border-strong);
+  border-radius: 50%;
+  background: var(--c-surface);
+  color: var(--c-accent);
+  box-shadow: var(--shadow-2);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
+}
+.add-fab[data-hovered] {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+}
+.add-fab[data-pressed] {
+  transform: scale(0.96);
+}
+.add-fab[data-focus-visible] {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 3px;
+}
+.add-fab[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+/* Dateien über dem Fenster: der Knopf zeigt, dass Ablegen hinzufügt */
+.app[data-drag] .add-fab {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+}
+/* Stapelübersicht: am Fenster verankert (die Liste rollt darunter durch) */
+.batch-view .add-fab {
+  position: fixed;
+  right: max(var(--sp-6), env(safe-area-inset-right));
+  bottom: max(var(--sp-6), env(safe-area-inset-bottom));
+}
+@media (prefers-reduced-motion: reduce) {
+  .add-fab {
+    transition: none;
+  }
+}
+/* Schmal: Die Seitenleiste des Arbeitsbereichs ist ein Bottom-Sheet über der Seitenansicht – der Knopf steht darüber
+   (`--sheet-h` = gemessene Höhe des Sheets samt Home-Indikator, Workspace.tsx; ausgeklappt füllt es fast den
+   Bildschirm, dann entfällt der Knopf – dort wird nicht hinzugefügt) */
+@media (max-width: 760px) {
+  .canvas .add-fab {
+    right: max(var(--sp-3), env(safe-area-inset-right));
+    bottom: calc(var(--sheet-h, 160px) + var(--sp-3));
+    width: 52px;
+    height: 52px;
+  }
+  .workspace:has(.inspector[data-expanded]) .add-fab {
+    display: none;
+  }
+  .batch-view .add-fab {
+    right: max(var(--sp-4), env(safe-area-inset-right));
+    bottom: max(var(--sp-4), env(safe-area-inset-bottom));
+  }
+}
+
+/* ------------------------------------------------------------ Zähler mit Pfeilen (Kopfzeile) */
+.stack-nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.stack-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--c-text);
+  font-size: var(--fs-13);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.stack-count[data-hovered],
+.stack-count[data-pressed] {
+  background: var(--c-hover);
+}
+.stack-count[data-focus-visible] {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+.stack-count-icon {
+  flex: none;
+  color: var(--c-text-3);
+}
+.stack-count-short {
+  display: none;
+}
+/* Telefonbreite: nur der Zähler – Wechseln über den Umschalter (für die Pfeile fehlt der Platz) */
+@media (max-width: 560px) {
+  .stack-arrow {
+    display: none;
+  }
+  .stack-count-long {
+    display: none;
+  }
+  .stack-count-short {
+    display: inline;
+  }
+}
+@media (pointer: coarse) {
+  .stack-count {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .stack-arrow {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* ------------------------------------------------------------ Umschalter mit Vorschauen */
+.modal.stack-modal {
+  max-width: 860px;
+}
+.stack-cards {
+  display: flex;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-5) var(--sp-4);
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+}
+.stack-cards > li {
+  flex: none;
+  scroll-snap-align: center;
+}
+.stack-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  width: 136px;
+  padding: var(--sp-2);
+  border: 0;
+  border-radius: var(--r-4);
+  background: transparent;
+  color: var(--c-text);
+  cursor: pointer;
+}
+.stack-card[data-hovered] {
+  background: var(--c-hover);
+}
+.stack-card[data-focus-visible] {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 1px;
+}
+.stack-card[data-disabled] {
+  cursor: default;
+}
+.stack-card[data-disabled] .stack-card-page,
+.stack-card[data-disabled] .stack-card-name {
+  opacity: 0.55;
+}
+.stack-card-page {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 120px;
+  height: 170px;
+  overflow: hidden;
+  border-radius: var(--r-1);
+  background: var(--c-page);
+  box-shadow:
+    0 0 0 1px var(--c-border),
+    var(--shadow-1);
+}
+.stack-card-page img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+.stack-card.is-current .stack-card-page {
+  box-shadow:
+    0 0 0 3px var(--c-accent),
+    var(--shadow-2);
+}
+.stack-card-name {
+  max-width: 100%;
+  font-size: var(--fs-13);
+  font-weight: var(--fw-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.stack-card-status {
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+}
+.stack-card-new .stack-card-page {
+  border: 1.5px dashed var(--c-border-strong);
+  background: transparent;
+  box-shadow: none;
+  color: var(--c-accent);
+}
+.stack-card-new[data-hovered] .stack-card-page {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+}
+.stack-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-5) var(--sp-5);
+  border-top: 1px solid var(--c-border);
+}
+@media (max-width: 760px) {
+  .stack-card {
+    width: 124px;
+  }
+  .stack-card-page {
+    width: 108px;
+    height: 153px;
+  }
+}

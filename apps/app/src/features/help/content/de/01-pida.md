@@ -50,7 +50,9 @@ freie Software unter der EUPL-1.2 und ein Open-Source-Projekt von A-SIT, kein of
   „Mit Demodokument ausprobieren“ auf der Startseite. Signiert wird echt, das Dokument hat aber keinen rechtlich
   bedeutsamen Inhalt.
 - **Stapel:** mehrere PDFs auf einmal – einmal bei ID Austria anmelden, jedes Dokument einzeln bestätigen.
-  Geschützte oder fehlerhafte Dateien werden übersprungen.
+  Geschützte oder fehlerhafte Dateien werden übersprungen. Weitere PDFs kommen über den runden Plus-Knopf unten rechts
+  dazu; zwischen den Dokumenten wechseln die Pfeile neben dem Zähler in der Kopfzeile („1 von 3“), ein Klick auf den
+  Zähler zeigt alle Dokumente mit Vorschau.
 - **Signaturbild:** Profile „Standard (klein)“, „Amtssignatur“ und weitere aus PDF-AS, Sprache des Signaturblocks
   (Deutsch/Englisch), eigene Bildmarke (Standard: PIDA-Siegel), Hinweistext – mit Vorschau unter Einstellungen ›
   Signaturbild.
