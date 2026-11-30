@@ -202,11 +202,10 @@ async fn install_downloads_signature_and_package_verifies_and_hands_over() {
     let v = wait_install(&core, UpdateInstallState::Installing).await;
     assert_eq!(v.update_install.as_ref().map(|i| i.version.as_str()), Some("0.3.0"));
     assert_eq!(gh.urls(), [RELEASES_API.to_owned(), download(&format!("{MAC}.sig")), download(MAC)]);
-    let installed = shell.installed.lock().unwrap();
-    let (path, version, data) = installed.first().expect("übergeben");
+    let (path, version, data) = shell.installed.lock().unwrap().first().cloned().expect("übergeben");
     assert_eq!(version, "0.3.0");
     assert_eq!(data, PACKAGE);
-    assert_eq!(path, &fx.paths.cache_dir.join(update::PACKAGE_DIR).join(MAC));
+    assert_eq!(path, fx.paths.cache_dir.join(update::PACKAGE_DIR).join(MAC));
     // keine Kennungen: nur `Accept`, kein Cookie, keine Abfrage
     for (_, request) in gh.requests.lock().unwrap().iter().skip(1) {
         assert!(request.url.query().is_none());

@@ -61,6 +61,7 @@ pub mod instance;
 pub mod mobile;
 pub mod pdfium;
 pub mod protocol;
+pub mod selfupdate;
 pub mod shell;
 pub mod smoke;
 

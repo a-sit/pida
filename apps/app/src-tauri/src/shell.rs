@@ -408,6 +408,7 @@ pub fn error_view(code: &str, params: BTreeMap<String, String>, retry: bool, lan
         share_hint: None,
         about: None,
         update_hint: None,
+        update_install: None,
     }
 }
 
