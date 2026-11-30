@@ -217,6 +217,7 @@ ng-ui-stack-current = { $name }, geöffnet
 ng-ui-stack-unavailable = { $name }, { $status }
 ng-ui-stack-new = Neu
 ng-ui-stack-new-long = Weitere PDFs hinzufügen
+ng-ui-stack-show = Alle { $n } Dokumente im Stapel
 ng-ui-stack-overview = Stapelübersicht
 ng-ui-shell-cmd-switch = Dokument wechseln …
     .keywords = stapel dokumente umschalten vorschau nächstes voriges

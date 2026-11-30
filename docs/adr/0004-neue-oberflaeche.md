@@ -3948,7 +3948,8 @@ nicht intuitiv. Ersetzt die Bedienelemente aus Nachtrag 9; die Ereignisse des Ke
 - **Ablegen:** In den Arbeitsbereich gezogene PDFs wirken wie der Plus-Knopf (vorher nur auf der Kachel; anderswo kamen
   sie still in die Warteschlange). Von außen übergebene Dateien („Öffnen mit“, zweite Instanz) bleiben wie bisher.
 - **Zähler mit Pfeilen** (`StackCounter`): „‹ 2 von 3 ›“ in der Kopfzeile für ein aus dem Stapel geöffnetes Dokument,
-  an Stelle des Pfeils „Zurück zum Stapel“ (der Knopf unter „Signieren“ und ⌘/Strg+B bleiben). Die Pfeile wechseln zum
+  an Stelle des Pfeils „Zurück zum Stapel“. Auch der Knopf unter „Signieren“ führt mit mehreren Dokumenten nicht mehr
+  in die Übersicht: „Alle n Dokumente im Stapel“ öffnet den Umschalter (⌘/Strg+B bleibt „Zurück zum Stapel“). Die Pfeile wechseln zum
   vorigen bzw. nächsten Dokument, das sich öffnen lässt (signierte und abgelehnte überspringt der Wechsel).
   Telefonbreite: nur der Zähler („2/3“).
 - **Umschalter mit Vorschauen** (`StackSwitcher`, Klick auf den Zähler bzw. Palette „Dokument wechseln …“): Karten mit

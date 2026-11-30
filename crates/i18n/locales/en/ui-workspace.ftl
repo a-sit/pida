@@ -217,6 +217,7 @@ ng-ui-stack-current = { $name }, open
 ng-ui-stack-unavailable = { $name }, { $status }
 ng-ui-stack-new = New
 ng-ui-stack-new-long = Add more PDFs
+ng-ui-stack-show = All { $n } documents in the batch
 ng-ui-stack-overview = Batch overview
 ng-ui-shell-cmd-switch = Switch document …
     .keywords = batch documents switcher preview next previous

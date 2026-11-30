@@ -97,8 +97,10 @@ describe('Runder Plus-Knopf „PDF hinzufügen“', () => {
     const after = await mock.view();
     expect(after.document?.placement).toEqual(placed);
     expect(after.batch?.items.map((i) => i.name)).toEqual(['Vertrag.pdf', 'Angebot.pdf', 'Auftrag.pdf']);
-    // die Übersicht bleibt erreichbar („Zurück zum Stapel“ unter „Signieren“)
-    await user.click(screen.getByRole('button', { name: 'Zurück zum Stapel' }));
+    // unter „Signieren“ öffnet „Alle 3 Dokumente im Stapel“ den Umschalter; die Übersicht bleibt von dort erreichbar
+    expect(screen.queryByRole('button', { name: 'Zurück zum Stapel' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Alle 3 Dokumente im Stapel' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Dokumente im Stapel' })).getByRole('button', { name: 'Stapelübersicht' }));
     expect(await screen.findByRole('heading', { level: 1, name: '3 Dokumente' })).toBeInTheDocument();
     const list = screen.getByRole('list', { name: 'Dokumente im Stapel' });
     const row = within(list)
@@ -144,8 +146,8 @@ describe('Zähler mit Pfeilen in der Kopfzeile', () => {
     const { mock, user, unmount } = renderApp({ view: stackView() });
     const group = await within(header()).findByRole('group', { name: 'Dokumente im Stapel' });
     expect(within(group).getByRole('button', { name: 'Dokument 4 von 4 – alle Dokumente anzeigen' })).toHaveTextContent('4 von 4');
-    // statt „Zurück zum Stapel“ in der Kopfzeile (unter „Signieren“ bleibt es)
-    expect(within(header()).queryByRole('button', { name: 'Zurück zum Stapel' })).not.toBeInTheDocument();
+    // kein „Zurück zum Stapel“ mehr, weder in der Kopfzeile noch unter „Signieren“
+    expect(screen.queryByRole('button', { name: 'Zurück zum Stapel' })).not.toBeInTheDocument();
     expect(within(group).getByRole('button', { name: 'Nächstes Dokument' })).toBeDisabled();
     // „Scan.pdf“ (abgelehnt) überspringt der Pfeil
     await user.click(within(group).getByRole('button', { name: 'Voriges Dokument' }));
