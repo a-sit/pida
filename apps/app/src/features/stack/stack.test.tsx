@@ -279,7 +279,6 @@ describe('Stapel per Palette und ⌘/Strg+B', () => {
     await screen.findByRole('application', { name: 'Signaturblock' });
     const plain = await openPalette();
     expect(within(plain).queryByRole('menuitem', { name: /Stapel/ })).not.toBeInTheDocument();
-    expect(within(plain).queryByRole('menuitem', { name: /^Dokument wechseln …/ })).not.toBeInTheDocument();
     expect(within(plain).getByRole('menuitem', { name: /^PDF hinzufügen …/ })).toBeInTheDocument();
   });
 
@@ -308,12 +307,20 @@ describe('Stapel per Palette und ⌘/Strg+B', () => {
     expect(none.mock.dispatched.filter((e) => e.type === 'show_batch' || e.type === 'back_to_batch')).toEqual([]);
   });
 
-  it('Palette: „Dokument wechseln …“ öffnet den Umschalter', async () => {
-    const { user } = renderApp({ view: stackView() });
+  it('mit mehreren Dokumenten im Stapel: Palette „Dokument wechseln …“ und ⌘/Strg+B öffnen den Umschalter (⌘/Strg+B schließt ihn auch)', async () => {
+    const { mock, user } = renderApp({ view: stackView() });
     await screen.findByRole('application', { name: 'Signaturblock' });
     const palette = await openPalette();
-    await user.click(within(palette).getByRole('menuitem', { name: /^Dokument wechseln …/ }));
+    expect(within(palette).queryByRole('menuitem', { name: /Zurück zum Stapel/ })).not.toBeInTheDocument();
+    const cmd = within(palette).getByRole('menuitem', { name: /^Dokument wechseln …/ });
+    expect(cmd).toHaveTextContent('StrgB');
+    await user.click(cmd);
+    const dialog = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true });
     expect(await screen.findByRole('dialog', { name: 'Dokumente im Stapel' })).toBeInTheDocument();
+    expect(nav(mock.dispatched)).toEqual([]);
   });
 
   it('Kürzelübersicht nennt „Zum Stapel“ mit Strg+B', async () => {

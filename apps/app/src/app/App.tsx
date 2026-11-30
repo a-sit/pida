@@ -489,6 +489,12 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
       }
       if (mod && !e.altKey && !e.shiftKey && k === 'b') {
         // ⌘/Strg+B = „Zum Stapel“ bzw. „Zurück zum Stapel“ (Freigabe `actions.show_batch` bzw. aus dem Stapel geöffnet)
+        // mit mehreren Dokumenten im Stapel: Umschalter mit den Vorschauen auf und zu (Nachtrag 32)
+        if (stackInfo(v) && (o === 'stack' || !blocked)) {
+          e.preventDefault();
+          setOverlay(o === 'stack' ? null : 'stack');
+          return;
+        }
         const nav = batchNav(v);
         if (nav && !blocked) {
           e.preventDefault();
