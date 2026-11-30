@@ -166,7 +166,8 @@
     "update_hint": {
       "release_url": "https://play.google.com/store/apps/details?id=at.asit.pida.app",
       "version": "0.3.0"
-    }
+    },
+    "update_install": null
   },
   "about_available": {
     "about": {
@@ -335,7 +336,8 @@
     "update_hint": {
       "release_url": "https://github.com/a-sit/pida/releases/tag/v0.3.0",
       "version": "0.3.0"
-    }
+    },
+    "update_install": null
   },
   "about_checking": {
     "about": {
@@ -501,7 +503,8 @@
       "queue": [],
       "step": "open"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "about_disabled": {
     "about": {
@@ -667,7 +670,8 @@
       "queue": [],
       "step": "open"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "about_failed": {
     "about": {
@@ -833,7 +837,8 @@
       "queue": [],
       "step": "open"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "about_ios": {
     "about": {
@@ -999,7 +1004,8 @@
       "queue": [],
       "step": "open"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "about_ios_available": {
     "about": {
@@ -1168,7 +1174,8 @@
     "update_hint": {
       "release_url": "https://testflight.apple.com/v1/app/6828122194",
       "version": "0.3.0"
-    }
+    },
+    "update_install": null
   },
   "about_policy_off": {
     "about": {
@@ -1336,7 +1343,8 @@
       "queue": [],
       "step": "open"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "about_unchecked": {
     "about": {
@@ -1502,7 +1510,8 @@
       "queue": [],
       "step": "open"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "about_up_to_date": {
     "about": {
@@ -1668,6 +1677,7 @@
       "queue": [],
       "step": "open"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   }
 }

@@ -64,6 +64,19 @@ pub trait ShellHooks: Send + Sync {
         let _ = path;
         Err("unsupported".into())
     }
+    /// Kann sich diese Installation selbst aktualisieren, und mit welchem Paket (ADR 0004 Nachtrag 34)? Windows:
+    /// nur die mit dem Setup-Programm installierte App (nicht MSI, nicht portabel); macOS: die App aus einem
+    /// beschreibbaren `PIDA.app`. Standard: nein (Linux, Mobile, Tests).
+    fn self_update_target(&self) -> Option<crate::update::SelfUpdateTarget> {
+        None
+    }
+    /// Installiert das geladene und geprüfte Update-Paket und startet PIDA neu (Windows: Setup-Programm im
+    /// Hintergrund; macOS: `PIDA.app` ersetzen). `Ok` = die Installation läuft, die App beendet sich gleich;
+    /// `Err` = nichts verändert (Angabe ohne Pfade). Standard: nicht unterstützt.
+    fn install_update(&self, package: &std::path::Path, version: &str) -> Result<(), String> {
+        let _ = (package, version);
+        Err("unsupported".into())
+    }
 }
 
 enum Reply {

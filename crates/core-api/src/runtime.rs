@@ -88,6 +88,13 @@ pub(crate) enum Msg {
         kind: crate::update::CheckKind,
         result: Result<Vec<crate::update::Release>, &'static str>,
     },
+    /// Update-Paket geladen und geprüft bzw. Grund des Scheiterns (ADR 0004 Nachtrag 34)
+    UpdateDownloaded {
+        generation: u64,
+        version: String,
+        target: crate::update::SelfUpdateTarget,
+        result: Result<Vec<u8>, &'static str>,
+    },
     Shutdown,
 }
 
@@ -213,6 +220,7 @@ fn ui_event_kind(e: &UiEvent) -> &'static str {
         UiEvent::SignRecent { .. } => "sign_recent",
         UiEvent::CheckForUpdates { .. } => "check_for_updates",
         UiEvent::DismissUpdateHint => "dismiss_update_hint",
+        UiEvent::InstallUpdate => "install_update",
         UiEvent::SetBlockLanguage { .. } => "set_block_language",
     }
 }
@@ -1167,6 +1175,9 @@ impl CoreTask {
             Msg::BackendEvent(e) => self.on_backend_event(e),
             Msg::GridReady { doc, page, grid } => self.on_grid_ready(doc, page, grid),
             Msg::UpdateChecked { generation, kind, result } => self.on_update_checked(generation, kind, result),
+            Msg::UpdateDownloaded { generation, version, target, result } => {
+                self.on_update_downloaded(generation, &version, target, result);
+            }
             Msg::Preanalyzed { doc, result, thumb } => {
                 self.preanalysis.finished(doc);
                 let known = self.state.queue().and_then(|q| q.batch.as_ref()).is_some_and(|b| b.item(doc).is_some());
@@ -2768,6 +2779,7 @@ impl CoreTask {
             // Nachtrag 21: „Über PIDA“ – Update-Prüfung beim Öffnen bzw. auf Klick (in beiden Modi; startet nichts sonst)
             UiEvent::CheckForUpdates { explicit } => self.check_for_updates(explicit),
             UiEvent::DismissUpdateHint => self.dismiss_update_hint(),
+            UiEvent::InstallUpdate => self.install_update(),
             // ADR 0004 §3.12 (K4): Ersteinrichtung und erneutes Übernahmeangebot (Einstellungen › Erweitert)
             UiEvent::UpdateFirstRun { default_backend, profile, block_language } if self.ws.enabled => {
                 self.update_first_run(default_backend, profile, block_language);
@@ -3654,6 +3666,7 @@ impl CoreTask {
             parked: self.parked_view(),
             about: Some(self.about_view()),
             update_hint: self.update_hint_view(),
+            update_install: self.update_install_view(),
         }
     }
 
