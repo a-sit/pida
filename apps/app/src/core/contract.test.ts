@@ -520,6 +520,8 @@ const viewState = obj({
   ),
   // Backlog Nr. 33: Hinweis auf eine neue Version auf der Startseite – in TS optional
   update_hint: optional(obj({ version: str, release_url: str })),
+  // Nachtrag 34: Update in der App (Windows mit Setup-Programm, macOS) – in TS optional
+  update_install: optional(obj({ version: str, state: lit('available', 'downloading', 'installing', 'failed'), reason: optional(str) })),
 });
 
 const formAnswer = tagged('kind', {
@@ -626,6 +628,8 @@ const uiEvent = tagged('type', {
   check_for_updates: { explicit: bool },
   // Backlog Nr. 33: Hinweis auf der Startseite ausblenden
   dismiss_update_hint: {},
+  // Nachtrag 34: „Jetzt aktualisieren“
+  install_update: {},
   // Inspektor › Optionen: Sprache des Signaturblocks
   set_block_language: { language: lit('de', 'en') },
 });
@@ -772,6 +776,7 @@ describe('Vertrag ViewState (Rust → TS)', () => {
         share_hint: null,
         about: null,
         update_hint: null,
+        update_install: null,
       }),
     ).toEqual(['$.step<open>.queue: fehlt', '$.language: eines von de|en erwartet, "fr" gefunden']);
     expect(validate(uiEvent, { type: 'move_block', page: 1, x: 1, y: 2, z: 3 })).toEqual(['$<move_block>.z: unbekanntes Feld']);

@@ -69,6 +69,53 @@ describe('Start', () => {
     expect(mock.dispatched).toContainEqual({ type: 'dismiss_update_hint' });
   });
 
+  it('neue Version am Desktop: „Jetzt aktualisieren“ lädt erst auf Klick, zeigt den Fortschritt; der Link bleibt (Nachtrag 34)', async () => {
+    const { mock, user } = renderApp({ update: 'available' });
+    const hint = await screen.findByTestId('update-hint');
+    const install = within(hint).getByTestId('update-install');
+    expect(install).toHaveAttribute('data-state', 'available');
+    expect(install).toHaveTextContent('PIDA lädt das Update von GitHub, prüft seine Signatur und startet danach neu.');
+    expect(install).not.toHaveTextContent('Offene Dokumente');
+    expect(mock.dispatched).not.toContainEqual({ type: 'install_update' });
+    await expectNoAxeViolations();
+    await user.click(within(install).getByRole('button', { name: 'Jetzt aktualisieren' }));
+    expect(mock.dispatched).toContainEqual({ type: 'install_update' });
+    // der Mock lädt ohne Wartezeit: gleich „wird installiert“ (der Zustand „wird geladen“: Test darunter)
+    expect(await within(hint).findByText('Version 0.3.0 wird installiert – PIDA startet gleich neu.')).toBeInTheDocument();
+    expect(within(hint).queryByRole('button', { name: 'Jetzt aktualisieren' })).not.toBeInTheDocument();
+    expect(within(hint).getByRole('link', { name: 'Release-Seite von PIDA 0.3.0 auf GitHub öffnen' })).toBeInTheDocument();
+  });
+
+  it('Update gescheitert: Grund und „Erneut versuchen“; ohne Angebot (Linux, portabel, MSI) nur der Link', async () => {
+    const failed = renderApp({
+      view: { ...START(), update_hint: { version: '0.3.0', release_url: 'https://github.com/a-sit/pida/releases/tag/v0.3.0' }, update_install: { version: '0.3.0', state: 'failed', reason: 'ng-update-install-signature' } },
+    });
+    const install = await screen.findByTestId('update-install');
+    expect(install).toHaveTextContent('Update nicht möglich: die Signatur des Update-Pakets ist ungültig – es wurde verworfen');
+    await failed.user.click(within(install).getByRole('button', { name: 'Erneut versuchen' }));
+    expect(failed.mock.dispatched).toContainEqual({ type: 'install_update' });
+    failed.unmount();
+
+    const loading = renderApp({
+      view: { ...START(), update_hint: { version: '0.3.0', release_url: 'https://github.com/a-sit/pida/releases/tag/v0.3.0' }, update_install: { version: '0.3.0', state: 'downloading', reason: null } },
+    });
+    const busy = await screen.findByTestId('update-install');
+    expect(within(busy).getByRole('status')).toHaveTextContent('Version 0.3.0 wird geladen und geprüft …');
+    expect(within(busy).queryByRole('button')).not.toBeInTheDocument();
+    loading.unmount();
+
+    renderApp({ view: { ...START(), update_hint: { version: '0.3.0', release_url: 'https://github.com/a-sit/pida/releases/tag/v0.3.0' }, update_install: null } });
+    const hint = await screen.findByTestId('update-hint');
+    expect(within(hint).queryByTestId('update-install')).not.toBeInTheDocument();
+    expect(within(hint).getByRole('link', { name: 'Release-Seite von PIDA 0.3.0 auf GitHub öffnen' })).toBeInTheDocument();
+  });
+
+  it.each(['ios', 'android'] as const)('%s: kein „Jetzt aktualisieren“ – dort aktualisiert der Store', async (platform) => {
+    renderApp({ update: 'available', platform });
+    const hint = await screen.findByTestId('update-hint');
+    expect(within(hint).queryByTestId('update-install')).not.toBeInTheDocument();
+  });
+
   it('kein Hinweis ohne neue Version', async () => {
     renderApp({ update: 'up_to_date' });
     await screen.findByRole('heading', { level: 1 });

@@ -819,6 +819,16 @@ ng-update-failed-server = GitHub reported an error
 ng-update-failed-invalid = unexpected response from GitHub
 ng-ui-about-logo = PIDA symbol
 ng-ui-about-version-date = Version { $version } · { $date }
+## In-app update (ADR 0004 addendum 34): reasons from the core after "Update not possible: " (lower case, no full stop)
+ng-update-install-signature = the signature of the update package is invalid – it was discarded
+ng-update-install-failed = installing is not possible here (permissions or disk space); please install from the release page
+ng-ui-update-install-now = Update now
+ng-ui-update-install-retry = Try again
+ng-ui-update-install-note = PIDA downloads the update from GitHub, verifies its signature and then restarts.
+ng-ui-update-install-note-open = Open documents will be closed.
+ng-ui-update-install-downloading = Downloading and verifying version { $version } …
+ng-ui-update-install-installing = Installing version { $version } – PIDA will restart shortly.
+ng-ui-update-install-failed = Update not possible: { $reason }
 ng-ui-about-update-region = Updates
 ng-ui-about-update-unchecked = Not checked for updates yet
 ng-ui-about-update-disabled = Automatic check is turned off
@@ -849,7 +859,7 @@ ng-ui-about-not-official = PIDA is an open-source project by A-SIT and not an of
 ng-ui-about-based-on = Based on PDF-Over by A-SIT.
 ng-ui-about-copyright = Copyright © { $year } A-SIT · Licence EUPL-1.2
 ng-ui-about-publisher = A-SIT – Secure Information Technology Center – Austria
-ng-ui-privacy-update-check = The update check asks GitHub (api.github.com) for the latest version. GitHub sees this device's IP address; no identifiers are sent. You can turn it off under Advanced › “Check for updates automatically”.
+ng-ui-privacy-update-check = The update check asks GitHub (api.github.com) for the latest version. GitHub sees this device's IP address; no identifiers are sent. An update is downloaded only when you choose “Update now” (Windows, macOS) – from GitHub, with a verified signature. You can turn the check off under Advanced › “Check for updates automatically”.
 ng-ui-privacy-update-check-mobile = The update check asks GitHub (api.github.com) whether a new version is available in the store. GitHub sees this device's IP address; no identifiers are sent. You can turn it off under Advanced › “Check for updates automatically”.
 
 

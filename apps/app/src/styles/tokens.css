@@ -2,7 +2,7 @@
  * PIDA Design-Tokens. Farben als semantische Rollen; Hell/Dunkel über `prefers-color-scheme`
  * (sofern nicht per `data-theme` überschrieben) und `:root[data-theme="dark"]`.
  * Kontraste der Textpaare werden in `src/test/tokens.test.ts` gegen WCAG 2.2 AA geprüft.
- * Akzent Rot-Weiß-Rot bewusst sparsam: Wortmarke, Kopfzeilenlinie, Stepper, Einrastlinien.
+ * Akzent Rot-Weiß-Rot bewusst sparsam: Wortmarke, Stepper, Einrastlinien.
  * Fokus bewusst in Blau: ein roter Fokusrahmen sähe auf Eingabefeldern wie ein Fehler aus.
  */
 :root {
