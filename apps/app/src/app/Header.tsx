@@ -25,7 +25,7 @@ import { useApp } from './context';
 import type { Theme } from './theme';
 
 export function Header({ theme, onTheme }: { theme: Theme; onTheme: (theme: Theme) => void }) {
-  const { t, view, dispatch, openSettings, openHelp, setOverlay, switching } = useApp();
+  const { t, view, dispatch, openSettings, openHelp, setOverlay, switching, showStack } = useApp();
   const { mod } = useModKey();
   const doc = view.document;
   const mobile = isMobile(view);
@@ -56,7 +56,7 @@ export function Header({ theme, onTheme }: { theme: Theme; onTheme: (theme: Them
           {stack ? (
             <StackCounter stack={stack} />
           ) : nav ? (
-            <IconButton label={t.t(nav === 'back' ? 'ng-ui-batch-back' : 'ng-ui-batch-show')} className="header-back" onPress={() => void dispatch({ type: nav === 'back' ? 'back_to_batch' : 'show_batch' })}>
+            <IconButton label={t.t(nav === 'back' ? 'ng-ui-batch-back' : 'ng-ui-batch-show')} className="header-back" onPress={() => void (nav === 'back' ? dispatch({ type: 'back_to_batch' }) : showStack())}>
               <IconArrowLeft size={18} />
             </IconButton>
           ) : null}

@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { UiEvent } from '../core/types';
 import { expectNoAxeViolations } from '../test/a11y';
 import { emulateMedia, renderApp } from '../test/render';
-import { ANDROID, batchData, batchItem, batchOverview, documentView, editActions, onMobile, viewOf, workspaceView } from '../test/views';
+import { ANDROID, batchData, batchItem, batchOverview, DOC, documentView, editActions, onMobile, viewOf, workspaceView } from '../test/views';
 import { noActions } from '../core/defaults';
 
 const DIR = '/Users/demo/Dokumente';
@@ -56,12 +56,22 @@ describe('Mehrfachauswahl: alle Einstiege schicken alle Pfade', () => {
     expect(mock.pickFilesCalls.map((c) => c.multiple)).toEqual([true, true]);
   });
 
-  it('„PDF hinzufügen“: Karte „Neu“ in der Kartenansicht des Stapels, runder Plus-Knopf im Arbeitsbereich', async () => {
-    const batch = renderApp({ view: batchOverview(batchData({ items: [batchItem()] })), pickFilesResult: PICKED });
-    await batch.user.click(await screen.findByRole('button', { name: 'PDF hinzufügen' }));
-    await waitFor(() => expect(opened(batch.mock.dispatched)).toEqual([{ type: 'open_files', paths: PICKED }]));
+  it('„PDF hinzufügen“: Karte „Neu“ im Umschalter des Stapels (die Kartenansicht als Seite hat keine), runder Plus-Knopf im Arbeitsbereich', async () => {
+    // Stapel mit offenem Dokument: der Umschalter (Zähler der Kopfzeile) trägt die Karte „Neu“
+    const items = [batchItem({ doc: DOC.id }), batchItem({ doc: 8, name: 'Angebot.pdf' })];
+    const batch = renderApp({ view: workspaceView(documentView(), { batch: batchData({ open_item: DOC.id, items }) }), pickFilesResult: PICKED });
+    await batch.user.click(await screen.findByTestId('stack-count'));
+    const dialog = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+    await batch.user.click(within(dialog).getByRole('button', { name: 'PDF hinzufügen' }));
+    await waitFor(() => expect(opened(batch.mock.dispatched)).toEqual([{ type: 'open_files', paths: PICKED, mode: 'add' }]));
     expect(batch.mock.pickFilesCalls).toEqual([{ title: MAC_TITLE, multiple: true }]);
     batch.unmount();
+
+    // die Seite ohne offenes Dokument verwaltet nicht (Nachtrag 33)
+    const page = renderApp({ view: batchOverview(batchData({ items: [batchItem()] })), pickFilesResult: PICKED });
+    await screen.findByRole('list', { name: 'Dokumente im Stapel' });
+    expect(screen.queryByRole('button', { name: 'PDF hinzufügen' })).toBeNull();
+    page.unmount();
 
     const ws = renderApp({ view: workspaceView(documentView()), pickFilesResult: PICKED });
     await ws.user.click(await screen.findByTestId('add-fab'));

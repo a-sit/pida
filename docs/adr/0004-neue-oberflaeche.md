@@ -4010,6 +4010,18 @@ Nachgeschärft nach dem Code-Review (1.12.2026):
 - „Alle signieren (n)“ im Umschalter zählt das offene Dokument nur, wenn es bearbeitet wird; der Wunsch verfällt nach
   drei Sekunden. ⌘/Strg+B schließt den Umschalter nicht, solange eine Rückfrage darüber liegt.
 
+Nachgeschärft nach 0.9.6 (1.12.2026, Rückmeldung vom iPhone: die Kartenansicht erschien weiter als Seite):
+- Die Seite verwaltet den Stapel nicht mehr: keine Karte „Neu“, kein Entfernen, kein Schalter für die automatische
+  Positionierung. Das alles liegt nur im Umschalter über dem offenen Dokument. Die Seite zeigt Stand, Lauf und
+  Ergebnis; Karten öffnen weiterhin.
+- Prüft der Kern beim Hinzufügen noch (native Apps: Voranalyse im Hintergrund; im Browser läuft sie sofort durch),
+  wartet die Oberfläche und öffnet das Dokument, sobald es geht – vorher gab sie auf, und die Seite blieb stehen.
+- Wächst der Stapel, während ein Dokument offen ist, ohne dass die Oberfläche es veranlasst hat („Öffnen mit“,
+  Teilen), öffnet sich dieses Dokument wieder. „Zum Stapel“ (wartende Dokumente) bildet den Stapel, bleibt im
+  Dokument und zeigt den Umschalter.
+- Nach dem Signieren eines einzelnen Stapeldokuments öffnet sich das nächste statt der Seite. Ausnahmen bleiben
+  „Abbrechen“ beim Laden und „Alle signieren“.
+
 Tests: `features/batch/batch.test.tsx`, `features/stack/stack.test.tsx`, `features/start/parked.test.tsx`,
 `app/home.test.tsx`, `app/multi.test.tsx`, `app/RealCoreBatch.test.tsx`, `styles/mobile-css.test.ts`.
 
