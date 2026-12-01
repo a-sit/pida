@@ -1524,6 +1524,7 @@ export function projectDocument(doc: MockDoc, edit: EditState, phase: DocumentPh
     new_page_size: pageSize(doc, doc.spec.pages.length - 1),
     blocks: blocksView(doc, edit, phase, sticker, size, qr !== null),
     can_undo_placement: phase === 'editing' && edit.lock !== 'locked' && edit.undo !== undefined,
+    warn_overlap: settings.signature.warn_overlap,
   };
 }
 

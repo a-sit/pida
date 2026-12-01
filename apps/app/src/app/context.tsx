@@ -107,6 +107,13 @@ export interface AppContextValue {
    * ausdrückliche Aktion; Ordnerwahl und Signiermittel fragt die Übersicht).
    */
   signAllFromStack: () => void;
+  /**
+   * Dokumente, bei denen die Nutzerin die Überdeckung von Inhalt hingenommen hat („Ignorieren“ im Warnkasten;
+   * ADR 0004 Nachtrag 35): reiner Zustand der Oberfläche, gilt bis das Dokument geschlossen wird – auch über den
+   * Wechsel zwischen den Dokumenten eines Stapels. Ausgewertet nur in `useOverlapOptions`.
+   */
+  overlapIgnored: ReadonlySet<DocId>;
+  ignoreOverlap: (doc: DocId) => void;
   /** „Zum Stapel“ aus einem Einzeldokument mit wartenden Dokumenten: Stapel bilden, im Dokument bleiben, Umschalter zeigen */
   showStack: () => Promise<void>;
 }

@@ -88,6 +88,10 @@ ng-ui-set-placeholder-field-desc = The signature goes into an empty field of the
 ng-ui-set-auto-position = Automatic positioning
     .keywords = position positioning place placement automatic auto signature block location immediately sign
 ng-ui-set-auto-position-hint = When a document is opened, the signature block is placed automatically and the document is ready to sign right away. You can still change the position if needed.
+# “Warn when content is covered” (signature.warn_overlap, ADR 0004 addendum 35)
+ng-ui-set-warn-overlap = Warn when content is covered
+    .keywords = overlap covered cover content text image warning warn hint ignore signature block free space
+ng-ui-set-warn-overlap-hint = PIDA points out when the signature block covers text or images on the page.
 
 ## Settings › Signing methods
 

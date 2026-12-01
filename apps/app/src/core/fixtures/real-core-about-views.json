@@ -148,7 +148,8 @@
             "mode": "default"
           },
           "pdfa_force": false,
-          "profile": "SIGNATURBLOCK_SMALL"
+          "profile": "SIGNATURBLOCK_SMALL",
+          "warn_overlap": true
         }
       }
     },
@@ -318,7 +319,8 @@
             "mode": "default"
           },
           "pdfa_force": false,
-          "profile": "SIGNATURBLOCK_SMALL"
+          "profile": "SIGNATURBLOCK_SMALL",
+          "warn_overlap": true
         }
       }
     },
@@ -488,7 +490,8 @@
             "mode": "default"
           },
           "pdfa_force": false,
-          "profile": "SIGNATURBLOCK_SMALL"
+          "profile": "SIGNATURBLOCK_SMALL",
+          "warn_overlap": true
         }
       }
     },
@@ -655,7 +658,8 @@
             "mode": "default"
           },
           "pdfa_force": false,
-          "profile": "SIGNATURBLOCK_SMALL"
+          "profile": "SIGNATURBLOCK_SMALL",
+          "warn_overlap": true
         }
       }
     },
@@ -822,7 +826,8 @@
             "mode": "default"
           },
           "pdfa_force": false,
-          "profile": "SIGNATURBLOCK_SMALL"
+          "profile": "SIGNATURBLOCK_SMALL",
+          "warn_overlap": true
         }
       }
     },
@@ -989,7 +994,8 @@
             "mode": "default"
           },
           "pdfa_force": false,
-          "profile": "SIGNATURBLOCK_SMALL"
+          "profile": "SIGNATURBLOCK_SMALL",
+          "warn_overlap": true
         }
       }
     },
@@ -1156,7 +1162,8 @@
             "mode": "default"
           },
           "pdfa_force": false,
-          "profile": "SIGNATURBLOCK_SMALL"
+          "profile": "SIGNATURBLOCK_SMALL",
+          "warn_overlap": true
         }
       }
     },
@@ -1328,7 +1335,8 @@
             "mode": "default"
           },
           "pdfa_force": false,
-          "profile": "SIGNATURBLOCK_SMALL"
+          "profile": "SIGNATURBLOCK_SMALL",
+          "warn_overlap": true
         }
       }
     },
@@ -1495,7 +1503,8 @@
             "mode": "default"
           },
           "pdfa_force": false,
-          "profile": "SIGNATURBLOCK_SMALL"
+          "profile": "SIGNATURBLOCK_SMALL",
+          "warn_overlap": true
         }
       }
     },
@@ -1662,7 +1671,8 @@
             "mode": "default"
           },
           "pdfa_force": false,
-          "profile": "SIGNATURBLOCK_SMALL"
+          "profile": "SIGNATURBLOCK_SMALL",
+          "warn_overlap": true
         }
       }
     },

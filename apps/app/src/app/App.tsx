@@ -771,9 +771,24 @@ export function App({
     return () => clearTimeout(timer);
   }, [overlayOpen]);
 
+  // „Ignorieren“ im Warnkasten der Überdeckung (ADR 0004 Nachtrag 35): je Dokument, nur in der Oberfläche. Die Menge
+  // liegt hier und nicht im Arbeitsbereich, weil der beim Wechsel zwischen Stapeldokumenten neu aufgebaut wird.
+  const [overlapIgnored, setOverlapIgnored] = useState<ReadonlySet<DocId>>(() => new Set());
+  const ignoreOverlap = useCallback((doc: DocId) => setOverlapIgnored((prev) => (prev.has(doc) ? prev : new Set(prev).add(doc))), []);
+  // geschlossene Dokumente vergessen: weder offen noch im Stapel (geparkte Arbeit kommt mit denselben Dokumenten wieder)
+  useEffect(() => {
+    if (current.parked) return;
+    const open = new Set<DocId>(current.batch?.items.map((i) => i.doc) ?? []);
+    if (current.document) open.add(current.document.doc.id);
+    setOverlapIgnored((prev) => {
+      const kept = [...prev].filter((d) => open.has(d));
+      return kept.length === prev.size ? prev : new Set(kept);
+    });
+  }, [current.document, current.batch, current.parked]);
+
   const ctx = useMemo<AppContextValue>(
-    () => ({ bridge, view: current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, settingsSection: section, browse, signRecent, startDemo, overlay, setOverlay, requestSign, registerSign, switchDoc, inOverview, switching: switching !== null, signAllFromStack, showStack }),
-    [bridge, current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, section, browse, signRecent, startDemo, overlay, requestSign, registerSign, switchDoc, inOverview, switching, signAllFromStack, showStack],
+    () => ({ bridge, view: current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, settingsSection: section, browse, signRecent, startDemo, overlay, setOverlay, requestSign, registerSign, switchDoc, inOverview, switching: switching !== null, signAllFromStack, showStack, overlapIgnored, ignoreOverlap }),
+    [bridge, current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, section, browse, signRecent, startDemo, overlay, requestSign, registerSign, switchDoc, inOverview, switching, signAllFromStack, showStack, overlapIgnored, ignoreOverlap],
   );
 
   const commands = useMemo(

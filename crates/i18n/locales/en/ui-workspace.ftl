@@ -336,6 +336,8 @@ ng-ui-insp-status-unknown = cannot be checked
 ng-ui-insp-overlap = The signature block covers page content.
 ng-ui-insp-overlap-widget = The signature block covers a form or signature field.
 ng-ui-insp-overlap-fix = Find free space
+# accept covered content for this document (ADR 0004 addendum 35)
+ng-ui-insp-overlap-ignore = Ignore
 ng-ui-insp-qr-uncovered = The signature block does not fully cover the QR placeholder – part of the placeholder image remains visible.
 ng-ui-insp-emblem-placeholder = The official signature has no emblem of your authority yet – the signature block shows a placeholder.
 ng-ui-insp-emblem-placeholder-choose = Choose emblem

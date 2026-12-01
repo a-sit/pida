@@ -34,6 +34,7 @@ export function defaultSettings(): Settings {
       note: { mode: 'default' },
       pdfa_force: false,
       auto_position: false,
+      warn_overlap: true,
       emblem: null,
       logo_only_size_mm: 23,
       cms_profile: 'pdfas_compat',

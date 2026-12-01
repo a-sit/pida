@@ -31,6 +31,7 @@ import { webProfile } from '../../core/web-profile';
 import { SignCheck } from './SignCheck';
 import { signerChoice } from './signers';
 import { Pages } from './Pages';
+import { useOverlapOptions } from './overlap';
 import { activeBlock, announceText, displayPages, isAutoPlaced, layoutPages, offeredField, PAGE_PAD, PT_TO_PX, visiblePages, ZOOM_STEPS } from './placement';
 import { Thumbnails } from './Thumbnails';
 import './workspace.css';
@@ -252,7 +253,8 @@ function WorkspaceView({ doc }: { doc: DocumentView }) {
   // Live-Region nach jeder Änderung der Platzierung (nicht beim Öffnen); Umfang und Verzögerung laut Einstellungen ›
   // Barrierefreiheit („erst nach dem Verschieben“: erst, wenn der Block kurz stillsteht)
   const a11y = accessibilityOf(view);
-  const text = announceText(t, doc, lastSnap.current, a11y.announce);
+  const overlapOptions = useOverlapOptions(doc);
+  const text = announceText(t, doc, lastSnap.current, a11y.announce, overlapOptions);
   const announceDelay = a11y.announce_after_move ? 900 : 250;
   const firstText = useRef(true);
   const announced = useRef(false);

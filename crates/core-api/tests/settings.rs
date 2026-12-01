@@ -460,6 +460,45 @@ async fn pdfa_detection_and_forced_compatibility() {
     .await;
 }
 
+/// „Vor überdecktem Inhalt warnen“ (`signature.warn_overlap`, ADR 0004 Nachtrag 35): Standard an; `apply_settings`
+/// nimmt den Schlüssel an, das offene Dokument meldet ihn sofort (`DocumentView::warn_overlap`), die Datei behält
+/// ihn über den Neustart; die Prüfung selbst (`check`) ändert sich nicht.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn warn_overlap_setting_applies_immediately_and_persists() {
+    let fx = Fixture::new();
+    let a = copy_pdf(TEXT_PDF, &fx.dir("in"), "plain.pdf");
+    let core = start(&fx, Overlay { input_files: vec![a.clone()], ..Overlay::default() }, false, |_| {}).unwrap();
+    let v = wait_for(&core, "Arbeitsbereich", editing).await;
+    let before = v.document.unwrap();
+    assert!(before.warn_overlap, "Standard: warnen");
+    let v = open_settings(&core).await;
+    assert!(v.settings.unwrap().settings.signature.warn_overlap);
+    let v = apply(&core, 1, &[("signature.warn_overlap", json!(false))]).await;
+    let s = v.settings.unwrap();
+    assert!(s.problems.is_empty(), "{:?}", s.problems);
+    assert!(!s.settings.signature.warn_overlap);
+    let v = wait_for(&core, "Warnung aus", |v| v.document.as_ref().is_some_and(|d| !d.warn_overlap)).await;
+    let after = v.document.unwrap();
+    assert_eq!(after.check.overlaps_content, before.check.overlaps_content, "die Prüfung bleibt");
+    assert_eq!(after.placement, before.placement);
+    assert!(!read_settings_file(&fx).signature.warn_overlap);
+    // kein Wert der Einstellung: abgelehnt, bisheriger Wert bleibt
+    let v = apply(&core, 2, &[("signature.warn_overlap", json!("nein"))]).await;
+    let s = v.settings.unwrap();
+    assert!(s.problems.contains_key("signature.warn_overlap"), "{:?}", s.problems);
+    assert!(!s.settings.signature.warn_overlap);
+    drop(core);
+
+    // Neustart: aus der Datei
+    let core = start(&fx, Overlay { input_files: vec![a], ..Overlay::default() }, false, |_| {}).unwrap();
+    let v = wait_for(&core, "Arbeitsbereich", editing).await;
+    assert!(!v.document.unwrap().warn_overlap);
+    open_settings(&core).await;
+    apply(&core, 1, &[("signature.warn_overlap", json!(true))]).await;
+    wait_for(&core, "Warnung an", |v| v.document.as_ref().is_some_and(|d| d.warn_overlap)).await;
+    assert!(read_settings_file(&fx).signature.warn_overlap);
+}
+
 /// Platzhaltersuche „Leere Signaturfelder“: erstes leeres Feld automatisch (Hinweis über `auto_placed`),
 /// sofort wirksam in beide Richtungen; ein von Hand gewähltes Feld bleibt; signiert wird ins Feld.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

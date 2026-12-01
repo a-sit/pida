@@ -336,6 +336,8 @@ ng-ui-insp-status-unknown = nicht prüfbar
 ng-ui-insp-overlap = Der Signaturblock überdeckt Inhalt der Seite.
 ng-ui-insp-overlap-widget = Der Signaturblock überdeckt ein Formular- oder Signaturfeld.
 ng-ui-insp-overlap-fix = Freie Fläche suchen
+# Überdeckung von Inhalt für dieses Dokument hinnehmen (ADR 0004 Nachtrag 35)
+ng-ui-insp-overlap-ignore = Ignorieren
 ng-ui-insp-qr-uncovered = Der Signaturblock bedeckt den QR-Platzhalter nicht ganz – ein Teil des Platzhalterbilds bleibt sichtbar.
 ng-ui-insp-emblem-placeholder = Für die Amtssignatur fehlt die Bildmarke Ihrer Behörde – der Signaturblock zeigt einen Platzhalter.
 ng-ui-insp-emblem-placeholder-choose = Bildmarke wählen

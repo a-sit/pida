@@ -21,6 +21,7 @@ fn full_settings() -> Settings {
     s.signature.note = NoteSetting::Custom("Zeile 1\nZeile „2“ = \"x\" # kein Kommentar".into());
     s.signature.pdfa_force = true;
     s.signature.auto_position = true;
+    s.signature.warn_overlap = false;
     s.signature.emblem = Some(PathBuf::from("/home/max/logo.png"));
     s.signature.logo_only_size_mm = 12.5;
     s.signature.cms_profile = CmsProfileChoice::PadesBb;
@@ -179,6 +180,29 @@ fn json_bridge_keeps_unknown_keys() {
     assert_eq!(table["signature"]["future_key"].as_array().map(Vec::len), Some(2));
     assert_eq!(table["general"]["window_size"]["depth"].as_integer(), Some(3));
     assert_eq!(table["future"]["name"].as_str(), Some("Zukunft"));
+}
+
+/// ADR 0004 Nachtrag 35: `signature.warn_overlap` ohne neue `schema_version` (kein neuer Wertebereich); fehlt der
+/// Schlüssel (Bestandsdatei), gilt `true` – die Warnung vor überdecktem Inhalt bleibt wie bisher.
+#[test]
+fn warn_overlap_defaults_to_true_and_roundtrips() {
+    assert!(Settings::default().signature.warn_overlap);
+    // Bestandsdatei: Abschnitt [signature] ohne das Feld bzw. ganz ohne Abschnitt
+    let old = Settings::from_toml("schema_version = 1\n[signature]\nauto_position = true\n").unwrap();
+    assert!(old.signature.warn_overlap && old.signature.auto_position);
+    assert!(Settings::from_toml("[general]\nupdate_check = false\n").unwrap().signature.warn_overlap);
+    assert_eq!(old.schema_version, SCHEMA_VERSION);
+    let mut off = Settings::default();
+    off.signature.warn_overlap = false;
+    let text = off.to_toml().unwrap();
+    assert!(text.contains("warn_overlap = false") && text.contains("schema_version = 1"), "{text}");
+    let back = Settings::from_toml(&text).unwrap();
+    assert_eq!(back, off);
+    assert!(back.unknown.is_empty(), "{:?}", back.unknown);
+    // JSON-Rundlauf über die Bridge
+    let json = serde_json::to_value(&off).unwrap();
+    assert_eq!(json["signature"]["warn_overlap"], serde_json::json!(false));
+    assert_eq!(serde_json::from_value::<Settings>(json).unwrap(), off);
 }
 
 /// ADR 0004 §3.10/§3.12: neue Schlüssel ohne neue `schema_version`; fehlen sie (Bestandsdatei), gilt

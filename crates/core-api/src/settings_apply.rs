@@ -396,9 +396,11 @@ mod tests {
                 ("output.folder", json!(".")),
                 ("backend.default", json!("keystore")),
                 ("general.recent_documents", json!(false)),
+                ("signature.warn_overlap", json!(false)),
             ],
         );
         assert!(a.rejected.is_empty(), "{:?}", a.rejected);
+        assert!(s.signature.warn_overlap && !a.settings.signature.warn_overlap);
         assert_eq!(a.settings.signature.note, NoteSetting::Custom("Eigener Hinweis".into()));
         assert_eq!(a.settings.signature.logo_only_size_mm, 30.0);
         assert!(a.settings.placeholder.search && a.settings.signature.pdfa_force);

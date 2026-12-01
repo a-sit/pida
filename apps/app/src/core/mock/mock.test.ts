@@ -627,6 +627,19 @@ describe('Automatische Positionierung (Nachtrag 8, Mock wie der Kern)', () => {
     expect(v.step.step).not.toBe('signing');
   });
 
+  it('„Vor überdecktem Inhalt warnen“ (Nachtrag 35): Standard an, `apply_settings` wirkt sofort am offenen Dokument (`warn_overlap`)', async () => {
+    const c = core({ scenario: 'contract' });
+    const before = (await until(c, hasDoc)).document!;
+    expect(before.warn_overlap).toBe(true);
+    await c.dispatch({ type: 'open_settings' });
+    await c.dispatch({ type: 'apply_settings', changes: { 'signature.warn_overlap': false }, revision: 1 });
+    const v = await c.view();
+    expect(v.settings!.settings.signature.warn_overlap).toBe(false);
+    expect(v.document!.warn_overlap).toBe(false);
+    // die Prüfung selbst bleibt
+    expect(v.document!.check.overlaps_content).toBe(before.check.overlaps_content);
+  });
+
   it('Einstellung aus: wie bisher; aus der Stapelübersicht geöffnet nie gesperrt', async () => {
     const c = core({ scenario: 'contract' });
     expect((await until(c, hasDoc)).document!.placement_locked).toBe(false);

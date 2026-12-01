@@ -571,6 +571,10 @@ pdfa_force: boolean,
  */
 auto_position: boolean, 
 /**
+ * vor überdecktem Inhalt warnen
+ */
+warn_overlap: boolean, 
+/**
  * Bildmarke
  */
 emblem: string | null, 
@@ -2286,7 +2290,14 @@ blocks?: BlocksView | null,
 /**
  * „Rückgängig“ möglich: Die letzte Änderung der Platzierung war `place_blocks`. Additiv.
  */
-can_undo_placement: boolean, };
+can_undo_placement: boolean, 
+/**
+ * Einstellung „Vor überdecktem Inhalt warnen“ (`signature.warn_overlap`; ADR 0004 Nachtrag 35): `false` =
+ * die Oberfläche zeigt für `check.overlaps_content` keine Warnung (Kasten, Marke am Block, Prüfung vor dem
+ * Signieren, Ansage). Die Prüfung selbst bleibt unverändert; `overlaps_block` und `overlaps_widget` werden
+ * immer gemeldet. Additiv; fehlt das Feld (älterer Kern), gilt `true`.
+ */
+warn_overlap: boolean, };
 
 /**
  * Signiermittel für Konto-Chip, Menü und Stapel (§3.4).

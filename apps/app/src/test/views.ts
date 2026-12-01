@@ -263,6 +263,7 @@ export function documentView(extra: Partial<DocumentView> = {}): DocumentView {
     announce: { page: '3', pages: '3', left: '64', top: '106', bottom: '77' },
     placement_locked: false,
     can_undo_placement: false,
+    warn_overlap: true,
     ...extra,
   };
 }

@@ -292,6 +292,24 @@ export function AutoPositionRow() {
 }
 
 /**
+ * „Vor überdecktem Inhalt warnen“ (`signature.warn_overlap`; ADR 0004 Nachtrag 35): sofort wirksam. Aus = der
+ * Arbeitsbereich warnt bei keinem Dokument vor überdecktem Inhalt (wie „Ignorieren“ im Warnkasten, das nur für ein
+ * Dokument gilt); die Überdeckung eines anderen Signaturblocks bzw. eines Formularfelds wird weiter gemeldet.
+ */
+export function WarnOverlapRow() {
+  const { t } = useApp();
+  const s = useSettings();
+  return (
+    <SwitchField
+      label={t.t('ng-ui-set-warn-overlap')}
+      hint={t.t('ng-ui-set-warn-overlap-hint')}
+      isSelected={s.get<boolean>('signature.warn_overlap')}
+      onChange={(v) => s.apply({ 'signature.warn_overlap': v })}
+    />
+  );
+}
+
+/**
  * Platzhaltersuche wie in PDF-Over: ein Schalter (`placeholder.search`), darunter QR-Code (`USE_MARKER`) oder
  * leere Signaturfelder (`USE_FIELDS`); die Auswahl ist bei ausgeschalteter Suche gesperrt.
  */

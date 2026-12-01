@@ -806,6 +806,7 @@ impl crate::runtime::CoreTask {
             new_page_size: data.as_deref().and_then(|d| page_info(d, n)).map(|p| p.visible_size()),
             blocks: Some(blocks),
             can_undo_placement: s.phase == DocumentPhase::Editing && !edit.placement_locked() && edit.undo.is_some(),
+            warn_overlap: self.cfg.settings.signature.warn_overlap,
         })
     }
 

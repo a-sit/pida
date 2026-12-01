@@ -4086,3 +4086,32 @@ Nachgeschärft nach dem Code-Review (1.12.2026):
 
 Tests: `crates/core-api/tests/update_install.rs`, `apps/app/src-tauri/src/selfupdate.rs`,
 `features/start/start.test.tsx`, `features/settings/about.test.tsx`, `core/contract.test.ts`.
+
+### Nachtrag 35 (1.12.2026): Überdeckungswarnung ignorieren bzw. abschalten
+
+Anlass (Wunsch des Auftraggebers): Die Warnung „Der Signaturblock überdeckt Inhalt der Seite.“ lässt sich bisher nur
+durch Verschieben loswerden. Wer den Block bewusst über einen Briefkopf, ein Wasserzeichen oder einen Rahmen legt,
+sieht sie bei jedem Dokument – am Block, im Inspektor, in der Prüfung vor dem Signieren und in der Ansage.
+
+- **„Ignorieren“ je Dokument, nur in der Oberfläche:** Der Warnkasten trägt neben „Freie Fläche suchen“ (bzw. „Diesmal
+  selbst platzieren“) den Knopf „Ignorieren“. Danach gilt die Überdeckung von Inhalt für dieses Dokument als
+  hingenommen, bis es geschlossen wird – auch nach weiterem Verschieben und über den Wechsel zwischen den Dokumenten
+  eines Stapels. Das ist reiner UI-Zustand (§4.1): eine Menge von Dokument-Kennungen im Shell-Kontext
+  (`overlapIgnored`/`ignoreOverlap`), kein Ereignis an den Kern, nichts wird gespeichert. Der Fokus geht auf
+  „Signieren“.
+- **Einstellung im Kern:** `signature.warn_overlap` (Standard `true`), Einstellungen › Dokument „Vor überdecktem Inhalt
+  warnen“. Aus = wie „Ignorieren“, für alle Dokumente. Der Kern meldet sie am Dokument (`DocumentView::warn_overlap`,
+  additiv), weil die Einstellungen nur bei geöffneter Einstellungsansicht in der Projektion stehen. Keine neue
+  `schema_version` (kein neuer Wertebereich, wie `general.recent_documents`); Bestandsdateien ohne den Schlüssel laden
+  mit `true`.
+- **Die Prüfung bleibt:** `check.overlaps_content` rechnet der Kern unverändert; nur die Oberfläche zeigt nichts. Die
+  Ansage sagt dann weder „überdeckt Inhalt“ noch „Freie Fläche“.
+- **Block und Feld bleiben:** Die Überdeckung eines anderen Signaturblocks (`overlaps_block`) und eines Formular- bzw.
+  Signaturfelds (`overlaps_widget`) wird in beiden Fällen weiter gemeldet; dort gibt es kein „Ignorieren“.
+- **Eine Stelle:** `useOverlapOptions` (`features/workspace/overlap.ts`) entscheidet, `overlapState` und `announceText`
+  (`placement.ts`) werten aus; Inspektor, Sticker, Prüfung vor dem Signieren, Platzierungsfeld und Live-Region fragen
+  nur dort.
+
+Tests: `crates/config/tests/settings_roundtrip.rs`, `crates/core-api/tests/settings.rs`, `settings_apply.rs`,
+`features/workspace/workspace.test.tsx`, `features/workspace/placement.test.ts`, `features/settings/settings.test.tsx`,
+`core/mock/mock.test.ts`, `core/contract.test.ts`.

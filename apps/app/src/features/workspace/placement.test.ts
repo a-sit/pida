@@ -136,6 +136,30 @@ describe('Live-Region und Überdeckung', () => {
     expect(overlapState(overlap)).toBe('content');
   });
 
+  it('hingenommene Überdeckung von Inhalt (`warnContent: false`, Nachtrag 35): keine Warnung, keine „Freie Fläche“; Block und Feld bleiben', () => {
+    const check = { for_revision: 1, overlaps_content: true, overlaps_widget: false, clamped: false, placeholder_uncovered: false, overlaps_block: false };
+    const base = 'Seite 3 von 3, linke obere Ecke 64 mm von links, 106 mm von unten.';
+    const content = documentView({ check });
+    expect(overlapState(content, { warnContent: true })).toBe('content');
+    expect(overlapState(content, {})).toBe('content');
+    expect(overlapState(content, { warnContent: false })).toBeNull();
+    expect(announceText(t, content, [], 'short', { warnContent: false })).toBe(base);
+    expect(announceText(t, content, [], 'short', { warnContent: true })).toBe(`${base} Achtung: überdeckt Inhalt.`);
+    // Formularfeld: mit und ohne überdeckten Inhalt weiter gemeldet
+    const widget = documentView({ check: { ...check, overlaps_content: false, overlaps_widget: true } });
+    expect(overlapState(widget, { warnContent: false })).toBe('widget');
+    const both = documentView({ check: { ...check, overlaps_widget: true } });
+    expect(overlapState(both)).toBe('content');
+    expect(overlapState(both, { warnContent: false })).toBe('widget');
+    expect(announceText(t, both, [], 'short', { warnContent: false })).toBe(`${base} Achtung: überdeckt ein Formularfeld.`);
+    // anderer Signaturblock: immer
+    const block = documentView({ check: { ...check, overlaps_block: true } });
+    expect(overlapState(block, { warnContent: false })).toBe('block');
+    expect(announceText(t, block, [], 'short', { warnContent: false })).toBe(`${base} Achtung: überdeckt einen anderen Signaturblock.`);
+    // freie Fläche bleibt freie Fläche
+    expect(announceText(t, documentView(), [], 'short', { warnContent: false })).toBe(`${base} Freie Fläche.`);
+  });
+
   it('Prüfergebnis einer älteren Revision zählt nicht; unbekannt = keine Aussage', () => {
     const stale = documentView({ revision: 2, check: { for_revision: 1, overlaps_content: true, overlaps_widget: false, clamped: false, placeholder_uncovered: false, overlaps_block: false } });
     expect(overlapState(stale)).toBeNull();
