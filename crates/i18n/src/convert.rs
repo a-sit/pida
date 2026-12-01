@@ -621,6 +621,22 @@ const CORRECTIONS: &[Correction] = &[
         },
         reason: TERM_EN,
     },
+    Correction {
+        lang: Lang::De,
+        fix: Fix::Set {
+            key: "error.PositioningNotPossible",
+            value: "Die Vorschau ist im Moment nicht verfügbar. Die Position wird automatisch bestimmt.",
+        },
+        reason: "korrigiert: PIDA hat kein Java; die Ursache ist die fehlende Vorschau",
+    },
+    Correction {
+        lang: Lang::En,
+        fix: Fix::Set {
+            key: "error.PositioningNotPossible",
+            value: "The preview is currently not available. The position is chosen automatically.",
+        },
+        reason: "korrigiert: PIDA hat kein Java; die Ursache ist die fehlende Vorschau",
+    },
 ];
 
 /// Kommentar der Terminologie-Korrekturen im erzeugten Katalog (DE; ohne die alten Begriffe, damit eine
