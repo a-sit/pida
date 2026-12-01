@@ -107,6 +107,8 @@ export interface AppContextValue {
    * ausdrückliche Aktion; Ordnerwahl und Signiermittel fragt die Übersicht).
    */
   signAllFromStack: () => void;
+  /** „Zum Stapel“ aus einem Einzeldokument mit wartenden Dokumenten: Stapel bilden, im Dokument bleiben, Umschalter zeigen */
+  showStack: () => Promise<void>;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);

@@ -69,7 +69,7 @@ export function Inspector({
   signMode: boolean;
   onSign: () => void;
 }) {
-  const { t, view, dispatch, openSettings, bridge, setOverlay } = useApp();
+  const { t, view, dispatch, openSettings, bridge, setOverlay, showStack } = useApp();
   const { mod, enter } = useModKey();
   const a11y = accessibilityOf(view);
   // Bottom-Sheet: beginnt die Platzierung mit der Methodenwahl, ist es gleich aufgeklappt
@@ -514,7 +514,7 @@ export function Inspector({
               {t.t('ng-ui-stack-show', { n: view.batch?.items.length ?? 0 })}
             </Button>
           ) : backToBatch || view.actions.show_batch ? (
-            <Button variant="ghost" size="sm" className="insp-back" onPress={() => void dispatch({ type: backToBatch ? 'back_to_batch' : 'show_batch' })} isDisabled={!editable}>
+            <Button variant="ghost" size="sm" className="insp-back" onPress={() => void (backToBatch ? dispatch({ type: 'back_to_batch' }) : showStack())} isDisabled={!editable}>
               {t.t(backToBatch ? 'ng-ui-batch-back' : 'ng-ui-batch-show')}
             </Button>
           ) : null}

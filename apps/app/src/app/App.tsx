@@ -286,20 +286,33 @@ export function App({
     maskAway.current = false;
     setSwitching(doc);
   }, []);
-  const addAndStay = useCallback(
-    async (paths: string[], stay: DocId) => {
+  // Automatik „Dokument statt Kartenansicht“ (unten): scharf geschaltet und mit welchem Ziel
+  const autoOpen = useRef(false);
+  const autoTarget = useRef<DocId | null>(null);
+  /** Ereignis, das den Kern aus dem offenen Dokument in seine Stapelübersicht führt – danach dasselbe Dokument wieder öffnen */
+  const stayAfter = useCallback(
+    async (event: UiEvent, stay: DocId): Promise<boolean> => {
       beginMask(stay);
       let reopened = false;
-      if (await dispatch({ type: 'open_files', paths, mode: 'add' })) {
+      if (await dispatch(event)) {
         const v = await bridge.view().catch(() => null);
-        if (v && v.step.step === 'batch' && v.batch && !v.document && v.batch.items.some((i) => i.doc === stay && isOpenable(i))) {
-          reopened = await dispatch({ type: 'open_batch_item', doc: stay });
+        if (v && v.step.step === 'batch' && v.batch && !v.document) {
+          if (v.batch.items.some((i) => i.doc === stay && isOpenable(i))) {
+            reopened = await dispatch({ type: 'open_batch_item', doc: stay });
+          } else if (v.batch.items.length === 0 || v.batch.items.some((i) => i.status.state === 'analyzing')) {
+            // der Kern prüft noch (große Dateien, Mobilgeräte): die Automatik öffnet das Dokument, sobald es geht
+            autoTarget.current = stay;
+            autoOpen.current = true;
+            reopened = true;
+          }
         }
       }
       if (!reopened) setSwitching(null);
+      return reopened;
     },
     [bridge, dispatch, beginMask],
   );
+  const addAndStay = useCallback((paths: string[], stay: DocId) => stayAfter({ type: 'open_files', paths, mode: 'add' }, stay), [stayAfter]);
   const docRef = useRef<ViewState['document']>(null);
   docRef.current = current.document ?? null;
   /** offenes Dokument in Bearbeitung – dorthin kehrt „PDF hinzufügen“ zurück */
@@ -307,6 +320,15 @@ export function App({
     const d = docRef.current;
     return d && (d.phase === 'editing' || d.phase === 'warning') ? d.doc.id : null;
   };
+
+  // „Zum Stapel“ (weitere Dokumente kamen von außen: „Öffnen mit“, Teilen): Der Kern bildet den Stapel und zeigt
+  // seine Übersicht – die Oberfläche bleibt im Dokument und zeigt den Umschalter mit allen Dokumenten (Nachtrag 33)
+  const showStack = useCallback(async () => {
+    const stay = stayDoc();
+    if (stay === null) return void dispatch({ type: 'show_batch' });
+    if (await stayAfter({ type: 'show_batch' }, stay)) setOverlay('stack');
+    return undefined;
+  }, [dispatch, stayAfter]);
 
   // `mode` aus „+ PDF“ (ADR 0004 Nachtrag 9): „Anderes PDF öffnen“ wählt eine Datei, sonst Mehrfachauswahl;
   // was daraus folgt (Stapel, Schließen), entscheidet der Kern. Alle gewählten Pfade gehen in der Reihenfolge der
@@ -411,20 +433,38 @@ export function App({
   // eines Dokuments und nach „Abbrechen“ beim Laden eines Stapeldokuments bleibt die Kartenansicht stehen. Solange
   // noch geprüft wird, wartet die Automatik; lässt sich kein Dokument öffnen, endet sie. Auch wenn die Oberfläche
   // schon mit einem Stapel startet (`openStackOnStart`).
+  //
+  // Wächst der Stapel, während ein Dokument offen ist, ohne dass die Oberfläche es veranlasst hat („Öffnen mit“,
+  // Teilen, zweite Instanz – der Kern zeigt dann seine Übersicht), öffnet sich dieses Dokument gleich wieder.
   const prevMain = useRef<MainView>(main);
   const hadOpenItem = useRef(false);
-  const autoOpen = useRef(false);
+  const lastDoc = useRef<{ doc: DocId; count: number } | null>(null);
+  const switchingRef = useRef(switching);
+  switchingRef.current = switching;
+  const stackSize = current.batch?.items.length ?? 0;
   const batchIdle = main === 'batch' && !!current.batch && !current.batch.running && !current.batch.summary;
   const firstOpenable = batchIdle ? (current.batch?.items.find(isOpenable)?.doc ?? null) : null;
+  const openableDocs = batchIdle ? (current.batch?.items.filter(isOpenable).map((i) => i.doc).join(',') ?? '') : '';
   const stillChecking = batchIdle && (current.batch?.items.length === 0 || !!current.batch?.items.some((i) => i.status.state === 'analyzing'));
   useEffect(() => {
     const from = prevMain.current;
     prevMain.current = main;
-    if (main !== 'batch') autoOpen.current = false;
-    else if (from !== 'batch' && from !== 'workspace' && from !== 'warning' && !hadOpenItem.current && (from !== 'starting' || openStackOnStart)) {
+    if (main !== 'batch') {
+      autoOpen.current = false;
+      autoTarget.current = null;
+    } else if (from !== 'batch' && from !== 'workspace' && from !== 'warning' && !(from === 'loading' && hadOpenItem.current) && (from !== 'starting' || openStackOnStart)) {
+      autoOpen.current = true;
+    } else if ((from === 'workspace' || from === 'warning') && switchingRef.current === null && lastDoc.current && stackSize > lastDoc.current.count) {
+      autoTarget.current = lastDoc.current.doc;
       autoOpen.current = true;
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur der Wechsel der Ansicht zählt
   }, [main, openStackOnStart]);
+  // nach dem Effekt oben: das zuletzt offene Dokument und die Größe des Stapels zu dieser Zeit (ohne Stapel: 1)
+  const editingDoc = current.document && (current.document.phase === 'editing' || current.document.phase === 'warning') ? current.document.doc.id : null;
+  useEffect(() => {
+    if (editingDoc !== null) lastDoc.current = { doc: editingDoc, count: Math.max(stackSize, 1) };
+  });
   // nach dem Effekt oben: der Stand der vorigen Ansicht (ein Dokument des Stapels war offen bzw. lud gerade)
   const openItem = current.batch?.open_item ?? null;
   useEffect(() => {
@@ -432,11 +472,22 @@ export function App({
   });
   useEffect(() => {
     if (!autoOpen.current || !batchIdle) return;
-    if (firstOpenable !== null) {
+    const wanted = autoTarget.current;
+    const item = wanted === null ? undefined : current.batch?.items.find((i) => i.doc === wanted);
+    // das gewünschte Dokument wird noch geprüft: warten; gibt es es nicht (mehr) oder lässt es sich nicht öffnen: das erste
+    if (item && !isOpenable(item) && item.status.state === 'analyzing') return;
+    const target = item && isOpenable(item) ? item.doc : firstOpenable;
+    if (target !== null) {
       autoOpen.current = false;
-      void inOverview([], firstOpenable);
-    } else if (!stillChecking) autoOpen.current = false;
-  }, [batchIdle, firstOpenable, stillChecking, inOverview]);
+      autoTarget.current = null;
+      void inOverview([], target);
+    } else if (!stillChecking) {
+      autoOpen.current = false;
+      autoTarget.current = null;
+      setSwitching(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `openableDocs` steht für die Einträge
+  }, [batchIdle, firstOpenable, openableDocs, stillChecking, inOverview]);
 
   // Ende der Maske: das Ziel ist offen, nachdem die Ansicht das Dokument verlassen hatte – sonst nach kurzer Zeit.
   // Danach steht der Tastaturfokus wieder auf dem Zähler der Kopfzeile (er war mit der Kopfzeile verschwunden).
@@ -521,11 +572,11 @@ export function App({
   }, [bridge]);
 
   // --- Tastatur --------------------------------------------------------------------------------
-  const keyState = useRef({ current, browse, startDemo, openSettings, requestSign, overlay, dispatch });
-  keyState.current = { current, browse, startDemo, openSettings, requestSign, overlay, dispatch };
+  const keyState = useRef({ current, browse, startDemo, openSettings, requestSign, overlay, dispatch, showStack });
+  keyState.current = { current, browse, startDemo, openSettings, requestSign, overlay, dispatch, showStack };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const { current: v, browse: b, startDemo: demo, openSettings: settings, requestSign: sign, overlay: o, dispatch: d } = keyState.current;
+      const { current: v, browse: b, startDemo: demo, openSettings: settings, requestSign: sign, overlay: o, dispatch: d, showStack: stack } = keyState.current;
       const mod = isMac ? e.metaKey : e.ctrlKey;
       const k = (e.key ?? '').toLowerCase(); // Autofill löst `keydown` ohne `key` aus
       // F1 = Hilfe, auch über dem Signierdialog (z. B. „Was ist der Vergleichswert?“)
@@ -585,7 +636,8 @@ export function App({
         const nav = batchNav(v);
         if (nav && !blocked) {
           e.preventDefault();
-          void d({ type: nav === 'back' ? 'back_to_batch' : 'show_batch' });
+          if (nav === 'back') void d({ type: 'back_to_batch' });
+          else void stack();
         }
         return;
       }
@@ -658,8 +710,8 @@ export function App({
   }, [overlayOpen]);
 
   const ctx = useMemo<AppContextValue>(
-    () => ({ bridge, view: current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, settingsSection: section, browse, signRecent, startDemo, overlay, setOverlay, requestSign, registerSign, switchDoc, inOverview, switching: switching !== null, signAllFromStack }),
-    [bridge, current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, section, browse, signRecent, startDemo, overlay, requestSign, registerSign, switchDoc, inOverview, switching, signAllFromStack],
+    () => ({ bridge, view: current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, settingsSection: section, browse, signRecent, startDemo, overlay, setOverlay, requestSign, registerSign, switchDoc, inOverview, switching: switching !== null, signAllFromStack, showStack }),
+    [bridge, current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, section, browse, signRecent, startDemo, overlay, requestSign, registerSign, switchDoc, inOverview, switching, signAllFromStack, showStack],
   );
 
   const commands = useMemo(
@@ -675,8 +727,9 @@ export function App({
         openSettings,
         setTheme,
         setOverlay,
+        showStack,
       }),
-    [current, t, isMac, dispatch, browse, startDemo, requestSign, openSettings, setTheme],
+    [current, t, isMac, dispatch, browse, startDemo, requestSign, openSettings, setTheme, showStack],
   );
 
   const step = current.step;

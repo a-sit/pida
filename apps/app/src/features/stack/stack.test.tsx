@@ -6,7 +6,7 @@
  * folgt, entscheidet der Kern – die Oberfläche sendet nur `open_files { mode }`, `back_to_batch`, `open_batch_item`.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { UiEvent } from '../../core/types';
 import { expectNoAxeViolations } from '../../test/a11y';
 import { emulateMedia, lastEvent, renderApp } from '../../test/render';
@@ -30,6 +30,7 @@ async function fab() {
 }
 
 const opened = (events: UiEvent[]) => events.filter((e) => e.type === 'open_files');
+const stackEvents = (mock: { dispatched: UiEvent[] }) => mock.dispatched.filter((e) => e.type !== 'inspect_pages');
 const sessions = (events: UiEvent[]) => events.filter((e) => e.type === 'sign_with' || e.type === 'start_batch' || e.type === 'choose_backend');
 const nav = (events: UiEvent[]) => events.filter((e) => e.type === 'back_to_batch' || e.type === 'open_batch_item');
 
@@ -83,7 +84,7 @@ describe('Runder Plus-Knopf „PDF hinzufügen“', () => {
     expect(screen.queryByRole('button', { name: 'PDF hinzufügen' })).not.toBeInTheDocument();
   });
 
-  it('Mock-Kern: alle zusammen werden zum Stapel, das Dokument bleibt offen (Zähler „1 von 3“), die eigene Platzierung bleibt', async () => {
+  it('Mock-Kern: alle zusammen werden zum Stapel, das Dokument bleibt offen (Zähler „1 von 3“), die eigene Platzierung bleibt; „Neu“ nur im Umschalter', async () => {
     const { mock, user } = renderApp({ scenario: 'contract', pickFilesResult: [`${DIR}/Angebot.pdf`, `${DIR}/Auftrag.pdf`] });
     const sticker = await screen.findByRole('application', { name: 'Signaturblock' });
     fireEvent.keyDown(sticker, { key: 'ArrowUp' });
@@ -104,6 +105,9 @@ describe('Runder Plus-Knopf „PDF hinzufügen“', () => {
     expect(within(list).getByRole('button', { name: 'Vertrag.pdf, geöffnet' })).toBeInTheDocument();
     expect(within(list).getByText('Angebot.pdf')).toBeInTheDocument();
     expect(within(list).getByText('Auftrag.pdf')).toBeInTheDocument();
+    // dort fügt die Karte „Neu“ hinzu (der runde Plus-Knopf liegt hinter dem Dialog)
+    expect(within(list).getAllByRole('button', { name: 'PDF hinzufügen' })).toHaveLength(1);
+    expect(within(list).getByTestId('batch-new')).toBeEnabled();
     await user.keyboard('{Escape}');
     // ohne offenes Dokument (hier: Ereignis des Kerns) dieselben Karten als Seite, mit dem Plan des Eintrags
     await act(async () => {
@@ -117,8 +121,9 @@ describe('Runder Plus-Knopf „PDF hinzufügen“', () => {
     expect(within(row as HTMLElement).getAllByText(/selbst platziert/).length).toBeGreaterThan(0);
     expect(opened(mock.dispatched)).toEqual([{ type: 'open_files', paths: [`${DIR}/Angebot.pdf`, `${DIR}/Auftrag.pdf`], mode: 'add' }]);
     expect(sessions(mock.dispatched)).toEqual([]);
-    // dort fügt die Karte „Neu“ hinzu (kein zweiter Knopf)
-    expect(screen.getAllByRole('button', { name: 'PDF hinzufügen' })).toHaveLength(1);
+    // die Seite verwaltet nicht (Nachtrag 33): hinzugefügt wird im Dokument (Plus-Knopf) oder im Umschalter (Karte „Neu“)
+    expect(screen.queryByRole('button', { name: 'PDF hinzufügen' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('batch-new')).not.toBeInTheDocument();
     await expectNoAxeViolations();
   });
 
@@ -147,6 +152,23 @@ describe('Runder Plus-Knopf „PDF hinzufügen“', () => {
 });
 
 describe('Zähler mit Pfeilen in der Kopfzeile', () => {
+  it('prüft der Kern das offene Dokument beim Hinzufügen noch, wartet die Oberfläche und öffnet es dann – keine Kartenansicht', async () => {
+    const { mock } = renderApp({ scenario: 'contract' });
+    await fab();
+    // wie auf einem Gerät mit langsamer Voranalyse: direkt nach dem Hinzufügen ist der Eintrag noch „Wird geprüft“
+    const view = mock.view.bind(mock);
+    const spy = vi.spyOn(mock, 'view').mockImplementationOnce(async () => {
+      const v = structuredClone(await view());
+      for (const item of v.batch?.items ?? []) item.status = { state: 'analyzing' };
+      return v;
+    });
+    mock.simulateFileDrag({ type: 'drop', paths: [`${DIR}/Angebot.pdf`], x: 40, y: 600 });
+    expect(await within(header()).findByRole('button', { name: /^Dokument 1 von 2/ })).toBeInTheDocument();
+    expect(spy).toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { level: 1, name: '2 Dokumente' })).toBeNull();
+    expect(mock.dispatched.filter((e) => e.type === 'open_batch_item')).toEqual([{ type: 'open_batch_item', doc: 1 }]);
+  });
+
   it('nur für ein aus dem Stapel geöffnetes Dokument; Pfeile wechseln zum nächsten, das sich öffnen lässt', async () => {
     const { mock, user, unmount } = renderApp({ view: stackView() });
     const group = await within(header()).findByRole('group', { name: 'Dokumente im Stapel' });
@@ -238,27 +260,53 @@ describe('Umschalter mit Vorschauen', () => {
     expect(sessions(mock.dispatched)).toEqual([]);
   });
 
-  it('Entfernen und „automatisch positionieren“ aus dem Umschalter: Ereignisfolge zurück – Ereignis – wieder öffnen; der Umschalter bleibt offen', async () => {
+  // Fester Zustand (der Kern antwortet hier nicht): jede Aktion in einer eigenen Sitzung – während ein Wechsel
+  // läuft, nimmt der Umschalter nichts an
+  it('Entfernen aus dem Umschalter: Ereignisfolge zurück – Ereignis – wieder öffnen; der Umschalter bleibt offen', async () => {
     const { mock, user } = renderApp({ view: stackView() });
-    const stackEvents = () => mock.dispatched.filter((e) => e.type !== 'inspect_pages');
     const dialog = await open(user);
     await user.click(within(dialog).getByRole('button', { name: '„Angebot.pdf“ aus dem Stapel entfernen' }));
-    await waitFor(() => expect(stackEvents()).toEqual([{ type: 'back_to_batch' }, { type: 'remove_from_batch', doc: 1 }, { type: 'open_batch_item', doc: DOC.id }]));
+    await waitFor(() => expect(stackEvents(mock)).toEqual([{ type: 'back_to_batch' }, { type: 'remove_from_batch', doc: 1 }, { type: 'open_batch_item', doc: DOC.id }]));
     // das Ergebnis soll sichtbar bleiben: kein Schließen
     expect(screen.getByRole('dialog', { name: 'Dokumente im Stapel' })).toBeInTheDocument();
-    mock.dispatched.length = 0;
+    // solange der Wechsel läuft, ist ein zweiter Klick gesperrt (er wüsste nicht, wohin er zurückkehrt)
+    expect(within(dialog).getByRole('button', { name: '„Auftrag.pdf“ aus dem Stapel entfernen' })).toBeDisabled();
+    expect(within(dialog).getByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' })).toBeDisabled();
+    expect(sessions(mock.dispatched)).toEqual([]);
+  });
+
+  it('„automatisch positionieren“ aus dem Umschalter: Ereignisfolge zurück – Ereignis – wieder öffnen; der Umschalter bleibt offen', async () => {
+    const { mock, user } = renderApp({ view: stackView() });
+    const dialog = await open(user);
     await user.click(within(dialog).getByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' }));
     await waitFor(() =>
-      expect(stackEvents()).toEqual([{ type: 'back_to_batch' }, { type: 'set_batch_auto_position', enabled: true, replace_manual: false }, { type: 'open_batch_item', doc: DOC.id }]),
+      expect(stackEvents(mock)).toEqual([{ type: 'back_to_batch' }, { type: 'set_batch_auto_position', enabled: true, replace_manual: false }, { type: 'open_batch_item', doc: DOC.id }]),
     );
     expect(screen.getByRole('dialog', { name: 'Dokumente im Stapel' })).toBeInTheDocument();
-    // das offene Dokument entfernt: der Umschalter schließt, weiter mit dem nächsten, das sich öffnen lässt (hier
-    // das vorige, „Auftrag.pdf“)
-    mock.dispatched.length = 0;
+    expect(sessions(mock.dispatched)).toEqual([]);
+  });
+
+  it('das offene Dokument aus dem Umschalter entfernt: er schließt, weiter mit dem nächsten, das sich öffnen lässt', async () => {
+    const { mock, user } = renderApp({ view: stackView() });
+    const dialog = await open(user);
+    // hier das vorige, „Auftrag.pdf“
     await user.click(within(dialog).getByRole('button', { name: '„Vertrag.pdf“ aus dem Stapel entfernen' }));
-    await waitFor(() => expect(stackEvents()).toEqual([{ type: 'back_to_batch' }, { type: 'remove_from_batch', doc: DOC.id }, { type: 'open_batch_item', doc: 2 }]));
+    await waitFor(() => expect(stackEvents(mock)).toEqual([{ type: 'back_to_batch' }, { type: 'remove_from_batch', doc: DOC.id }, { type: 'open_batch_item', doc: 2 }]));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dokumente im Stapel' })).not.toBeInTheDocument());
     expect(sessions(mock.dispatched)).toEqual([]);
+  });
+
+  it('von Hand platziertes offenes Dokument: „automatisch positionieren“ fragt nach, obwohl der Kern es noch nicht zählt', async () => {
+    const base = stackView();
+    const { mock, user } = renderApp({ view: { ...base, document: base.document ? { ...base.document, origin: 'user', detection: base.document.detection ? { ...base.document.detection, auto_placed: false } : base.document.detection } : base.document } });
+    const dialog = await open(user);
+    await user.click(within(dialog).getByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Eigene Platzierung behalten?' });
+    expect(stackEvents(mock)).toEqual([]);
+    await user.click(within(ask).getByRole('button', { name: 'Auch dieses automatisch platzieren' }));
+    await waitFor(() =>
+      expect(stackEvents(mock)).toEqual([{ type: 'back_to_batch' }, { type: 'set_batch_auto_position', enabled: true, replace_manual: true }, { type: 'open_batch_item', doc: DOC.id }]),
+    );
   });
 
   it('Mock-Kern: Entfernen im Umschalter wirkt und bleibt sichtbar; ein zweites Hinzufügen aus dem Stapel bleibt im Dokument', async () => {

@@ -1,8 +1,9 @@
 /**
  * Stapel als Kartenansicht (ADR 0004 §2.7/§3.8, Nachtrag 32 und 33): je Dokument eine Karte mit erster Seite, Name,
- * Seitenzahl, Größe und Status, die Karte „Neu“, darunter Schätzung („3 Dokumente · 1 Anmeldung · 3 Bestätigungen“),
- * Speicherort, Kurzhinweis Datenschutz, „Für diesen Stapel automatisch positionieren“ (`BatchAutoPosition`, Nachtrag 8),
- * Konto-Chip und „Alle signieren (n)“. Dieselbe Ansicht in zwei Lagen:
+ * Seitenzahl, Größe und Status, darunter Schätzung („3 Dokumente · 1 Anmeldung · 3 Bestätigungen“), Speicherort,
+ * Kurzhinweis Datenschutz, Konto-Chip und „Alle signieren (n)“. Verwaltet wird der Stapel nur im Umschalter: die Karte
+ * „Neu“, Entfernen und „Für diesen Stapel automatisch positionieren“ (`BatchAutoPosition`, Nachtrag 8) fehlen auf der
+ * Seite. Dieselbe Ansicht in zwei Lagen:
  *
  * - `overlay`: Umschalter über dem Arbeitsbereich (Zähler der Kopfzeile, ⌘/Strg+B). Eine Karte wechselt das
  *   Dokument und schließt den Umschalter; Entfernen und die automatische Positionierung laufen über `inOverview` der
@@ -31,6 +32,7 @@ import { PrivacyNote } from '../settings';
 import { formatSize } from '../workspace/placement';
 import { SignerChip } from '../workspace/SignerChip';
 import { signerChoice } from '../workspace/signers';
+import { isAutoPlaced } from '../workspace/placement';
 import { BatchAutoPosition } from './BatchAutoPosition';
 import { batchFlow, leadMsg } from './flow';
 import { StartBatchDialog } from './StartBatchDialog';
@@ -48,7 +50,7 @@ export function needsStartDialog(batch: BatchViewData): boolean {
 }
 
 export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewData; mode?: 'page' | 'overlay'; /** Umschalter schließen (`overlay`) */ onClose?: () => void }) {
-  const { t, view, dispatch, bridge, toast, registerSign, browse, isMac, inOverview, switchDoc, signAllFromStack } = useApp();
+  const { t, view, dispatch, bridge, toast, registerSign, browse, isMac, inOverview, switchDoc, signAllFromStack, switching } = useApp();
   const overlay = mode === 'overlay';
   // offenes Dokument (nur im Umschalter): seine Karte ist markiert, sein Eintrag zählt als signierbar
   const openDoc = overlay ? (view.document?.doc.id ?? null) : null;
@@ -96,13 +98,22 @@ export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewD
 
   // Ereignisse, die der Kern nur ohne offenes Dokument annimmt (Entfernen, automatische Positionierung): im
   // Umschalter über die Shell – zurück, Ereignis, Dokument wieder öffnen
+  // Solange ein Wechsel läuft bzw. das Dokument noch lädt, nimmt der Umschalter nichts an: ein zweiter Klick
+  // wüsste nicht, wohin er zurückkehrt, und endete ohne offenes Dokument
+  const busy = overlay && (switching || openDoc === null);
   const send = useCallback(
     (event: UiEvent, reopen: DocId | null = openDoc) => {
+      if (busy) return;
       if (overlay) void inOverview([event], reopen);
       else void dispatch(event);
     },
-    [overlay, inOverview, dispatch, openDoc],
+    [busy, overlay, inOverview, dispatch, openDoc],
   );
+  // Das offene Dokument zählt der Kern erst als „von Hand platziert“, wenn es in den Stapel zurückgelegt ist – die
+  // Rückfrage der automatischen Positionierung soll es schon vorher nennen
+  const openItem = openDoc === null ? undefined : batch.items.find((i) => i.doc === openDoc);
+  const openManual = overlay && !!view.document && view.document.phase === 'editing' && !isAutoPlaced(view.document) && openItem?.status.state !== 'positioned';
+  const manualPlans = batch.manual_plans + (openManual ? 1 : 0);
   const remove = (doc: DocId) => {
     if (doc !== openDoc) return send({ type: 'remove_from_batch', doc });
     // das offene Dokument entfernt: weiter mit dem nächsten, das sich öffnen lässt (sonst die Seitenlage)
@@ -196,9 +207,11 @@ export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewD
 
       <ul className="batch-list" aria-label={t.t('ng-ui-batch-list')} onKeyDown={onKeyDown}>
         {batch.items.map((item) => (
-          <BatchCard key={item.doc} item={item} running={running} flow={flow} current={item.doc === openDoc} onOpen={() => open(item.doc)} onRemove={() => remove(item.doc)} />
+          <BatchCard key={item.doc} item={item} running={running} flow={flow} current={item.doc === openDoc} onOpen={() => open(item.doc)} onRemove={overlay ? () => remove(item.doc) : undefined} isDisabled={busy} />
         ))}
-        {running ? null : (
+        {/* Stapel verwalten (hinzufügen, entfernen, automatisch positionieren) nur im Umschalter über dem Dokument –
+            die Seite zeigt Stand, Lauf und Ergebnis (Nachtrag 33) */}
+        {running || !overlay ? null : (
           <li className="batch-card is-new">
             <AriaButton
               className="batch-card-main"
@@ -255,7 +268,7 @@ export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewD
             </p>
           ) : null}
           {leaves ? <PrivacyNote count={signable.length} /> : null}
-          <BatchAutoPosition batch={batch} send={send} />
+          {overlay ? <BatchAutoPosition batch={batch} send={send} manualPlans={manualPlans} isDisabled={busy} /> : null}
         </div>
       ) : null}
 
@@ -286,7 +299,7 @@ export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewD
   );
 }
 
-function BatchCard({ item, running, flow, current, onOpen, onRemove }: { item: BatchItemView; running: boolean; flow: BatchFlowView | null; current: boolean; onOpen: () => void; onRemove: () => void }) {
+function BatchCard({ item, running, flow, current, onOpen, onRemove, isDisabled }: { item: BatchItemView; running: boolean; flow: BatchFlowView | null; current: boolean; onOpen: () => void; /** fehlt auf der Seite: verwaltet wird nur im Umschalter */ onRemove?: () => void; /** Entfernen gesperrt (Wechsel läuft) */ isDisabled?: boolean }) {
   const { t, bridge } = useApp();
   const statusId = useId();
   const s = item.status;
@@ -323,7 +336,7 @@ function BatchCard({ item, running, flow, current, onOpen, onRemove }: { item: B
     </>
   );
   // Entfernen für jedes noch nicht signierte Dokument, solange kein Lauf aktiv ist
-  const removable = !running && s.state !== 'signed' && s.state !== 'active' && s.state !== 'queued';
+  const removable = !!onRemove && !running && s.state !== 'signed' && s.state !== 'active' && s.state !== 'queued';
   return (
     <li className={`batch-card is-${s.state}${current ? ' is-current' : ''}`} data-doc={item.doc}>
       {openable ? (
@@ -369,7 +382,7 @@ function BatchCard({ item, running, flow, current, onOpen, onRemove }: { item: B
         </Button>
       ) : null}
       {removable ? (
-        <IconButton size="sm" className="batch-card-remove" label={t.t('ng-ui-batch-remove', { name: item.name })} onPress={onRemove}>
+        <IconButton size="sm" className="batch-card-remove" label={t.t('ng-ui-batch-remove', { name: item.name })} onPress={onRemove} isDisabled={isDisabled}>
           <IconTrash size={15} />
         </IconButton>
       ) : null}

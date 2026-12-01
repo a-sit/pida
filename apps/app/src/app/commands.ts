@@ -150,6 +150,7 @@ export interface CommandDeps {
   openSettings: (section?: SettingsSectionId) => void;
   setTheme: (theme: Theme) => void;
   setOverlay: (overlay: ShellOverlay) => void;
+  showStack: () => Promise<void>;
 }
 
 /** Aufbereiteter Befehl für Palette und Kürzelübersicht. */
@@ -193,7 +194,8 @@ export function buildCommands(deps: CommandDeps): CommandEntry[] {
           // mit mehreren Dokumenten im Stapel: der Umschalter mit den Vorschauen (Nachtrag 32)
           if (stackInfo(deps.view)) return deps.setOverlay('stack');
           const nav = batchNav(deps.view);
-          if (nav) void deps.dispatch({ type: nav === 'back' ? 'back_to_batch' : 'show_batch' });
+          if (nav === 'back') void deps.dispatch({ type: 'back_to_batch' });
+          else if (nav) void deps.showStack();
         };
       case 'sign':
         return deps.requestSign;

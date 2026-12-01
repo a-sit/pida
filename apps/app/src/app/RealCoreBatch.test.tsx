@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest';
 import type { UiEvent, ViewState } from '../core/types';
 import { expectNoAxeViolations } from '../test/a11y';
 import { renderApp } from '../test/render';
+import { DOC, documentView, workspaceView } from '../test/views';
 import { mainView } from './App';
 
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), '../core/fixtures/real-core-batch-views.json');
@@ -99,7 +100,8 @@ describe('Stapel: Zustände des echten Kerns', () => {
     }
     expect(within(row('Geheim.pdf')).getByText('Abgelehnt')).toBeInTheDocument();
     expect(within(row('Geheim.pdf')).getByText('Mit Kennwort geschützt')).toBeInTheDocument();
-    expect(within(row('Geheim.pdf')).getByRole('button', { name: '„Geheim.pdf“ aus dem Stapel entfernen' })).toBeInTheDocument();
+    // die Seite verwaltet nicht (Nachtrag 33): entfernt wird im Umschalter über dem offenen Dokument
+    expect(screen.queryByRole('button', { name: /aus dem Stapel entfernen/ })).toBeNull();
     expect(screen.getByTestId('batch-output')).toHaveTextContent('Speichern in /Users/test/Dokumente');
     const signAll = screen.getByRole('button', { name: 'Alle signieren (3)' });
     expect(signAll).toBeEnabled();
@@ -121,16 +123,39 @@ describe('Stapel: Zustände des echten Kerns', () => {
     expect(sessionEvents(mock.dispatched)).toEqual([{ type: 'start_batch', backend: 'atrust_native', docs, output_dir: null, on_existing: 'keep_both' }]);
   });
 
-  it('„Für diesen Stapel automatisch positionieren“ (Nachtrag 8): Schalter an, alle „Bereit“, startet nichts; axe', async () => {
+  it('„Für diesen Stapel automatisch positionieren“ (Nachtrag 8): alle „Bereit“; Schalter (an) nur im Umschalter, startet nichts; axe', async () => {
     const v = state('batch_auto_once');
     expect(v.batch?.auto_position_once).toBe(true);
-    const { mock, user } = renderApp({ view: v });
-    const toggle = await screen.findByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' });
+    // Seite ohne offenes Dokument: der Stand (alle „Bereit“), aber kein Schalter – verwaltet wird im Umschalter
+    const page = renderApp({ view: v });
+    await screen.findByRole('heading', { level: 1, name: '4 Dokumente' });
+    for (const name of ['Vertrag.pdf', 'Antrag.pdf', 'Beilage.pdf']) expect(within(row(name)).getByText('Bereit')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' })).toBeNull();
+    await expectNoAxeViolations();
+    expect(page.mock.dispatched.filter((e) => e.type !== 'inspect_pages')).toEqual([]);
+    page.unmount();
+
+    // Umschalter: derselbe Stapel des Kerns, „Vertrag.pdf“ daraus geöffnet (das offene Dokument kommt hier aus den
+    // Test-Bausteinen – die Vorlage des Kerns enthält keinen Zustand mit geöffnetem Eintrag und Schalter)
+    const first = v.batch!.items.find((i) => i.name === 'Vertrag.pdf')!;
+    const open = workspaceView(documentView({ doc: { ...DOC, id: first.doc, name: first.name } }), { batch: { ...v.batch!, open_item: first.doc } });
+    const { mock, user } = renderApp({ view: open });
+    await user.click(await screen.findByTestId('stack-count'));
+    const dialog = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+    const toggle = within(dialog).getByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' });
     expect(toggle).toBeChecked();
-    expect(within(row('Vertrag.pdf')).getByText('Bereit')).toBeInTheDocument();
+    for (const name of ['Antrag.pdf', 'Beilage.pdf']) expect(within(dialog).getByText(name).closest('li')).toHaveTextContent('Bereit');
     await expectNoAxeViolations();
     await user.click(toggle);
-    expect(mock.dispatched.at(-1)).toEqual({ type: 'set_batch_auto_position', enabled: false, replace_manual: false });
+    // der Kern nimmt das Ereignis nur ohne offenes Dokument an: zurück – Ereignis – wieder öffnen
+    await waitFor(() =>
+      expect(mock.dispatched.filter((e) => e.type !== 'inspect_pages')).toEqual([
+        { type: 'back_to_batch' },
+        { type: 'set_batch_auto_position', enabled: false, replace_manual: false },
+        { type: 'open_batch_item', doc: first.doc },
+      ]),
+    );
+    expect(screen.getByRole('dialog', { name: 'Dokumente im Stapel' })).toBeInTheDocument();
     expect(sessionEvents(mock.dispatched)).toEqual([]);
   });
 

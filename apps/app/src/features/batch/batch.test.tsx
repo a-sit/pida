@@ -15,7 +15,7 @@ import type { MockOptions } from '../../core/mock';
 import type { Settings, UiEvent } from '../../core/types';
 import { expectNoAxeViolations } from '../../test/a11y';
 import { emulateMedia, renderApp } from '../../test/render';
-import { batchData, batchItem, batchOverview, IOS, onMobile, signersView } from '../../test/views';
+import { batchData, batchItem, batchOverview, DOC, documentView, IOS, onMobile, signersView, workspaceView } from '../../test/views';
 
 /** ID Austria als Standard (gemerkter Benutzer), Platzhaltersuche an, Ausgabe neben dem Original. */
 function settings(extra: Partial<Settings> = {}): Settings {
@@ -56,6 +56,38 @@ function row(list: HTMLElement, name: string): HTMLElement {
   if (!r) throw new Error(`Zeile ${name} fehlt`);
   return r;
 }
+
+/** Umschalter „Dokumente im Stapel“ über dem offenen Dokument – dort wird der Stapel verwaltet (Nachtrag 33). */
+const switcher = () => screen.getByRole('dialog', { name: 'Dokumente im Stapel' });
+const switcherList = () => within(switcher()).getByRole('list', { name: 'Dokumente im Stapel' });
+
+/** öffnet den Umschalter über den Zähler der Kopfzeile und wartet die Voranalyse ab. */
+async function openSwitcher(user: User) {
+  await user.click(await screen.findByTestId('stack-count'));
+  const dialog = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+  await waitFor(() => expect(within(dialog).queryAllByText('Wird geprüft')).toHaveLength(0));
+  return dialog;
+}
+
+/** Szenario „Stapel“, das erste Dokument („Angebot_2026-118.pdf“, Zähler „1 von 4“) offen, Umschalter geöffnet. */
+async function openStack(options: MockOptions = {}) {
+  const r = renderApp({ scenario: 'batch', settings: settings(), openStackOnStart: true, ...options });
+  await screen.findByRole('application', { name: 'Signaturblock' });
+  expect(await screen.findByTestId('stack-count')).toHaveTextContent('1 von 4');
+  const dialog = await openSwitcher(r.user);
+  return { ...r, dialog };
+}
+
+/**
+ * Verwaltung im Umschalter läuft als „zurück – Ereignis – Dokument wieder öffnen“: fertig ist sie erst, wenn die
+ * Karte des Dokuments wieder als geöffnet markiert ist (vorher hätte ein weiterer Klick kein Dokument zum Zurückkehren).
+ */
+async function reopened(name: string) {
+  await waitFor(() => expect(within(switcher()).getByRole('button', { name: `${name}, geöffnet` })).toBeInTheDocument());
+}
+
+/** Ereignisse der Bedienung (ohne das zeitversetzte `inspect_pages` des Arbeitsbereichs). */
+const stackEvents = (events: UiEvent[]) => events.filter((e) => e.type !== 'inspect_pages');
 
 async function login(user: User, password = 'geheim123', remember?: boolean) {
   const dialog = await screen.findByRole('dialog', { name: 'Signieren mit ID Austria' });
@@ -203,23 +235,59 @@ describe('Stapelübersicht (E2.1)', () => {
     expect(mock.dispatched.filter((e) => e.type === 'open_batch_item')).toHaveLength(1);
   });
 
-  it('abgelehnte Datei aus dem Stapel entfernen', async () => {
+  it('die Seite verwaltet nicht: keine Karte „Neu“, kein Entfernen, kein Schalter für die automatische Positionierung', async () => {
     const { list, user, mock } = await openBatch();
-    await user.click(within(row(list, 'Lieferschein_Scan.pdf')).getByRole('button', { name: '„Lieferschein_Scan.pdf“ aus dem Stapel entfernen' }));
-    await waitFor(() => expect(rows(list)).toHaveLength(3));
-    expect(mock.dispatched.filter((e) => e.type === 'remove_from_batch')).toEqual([{ type: 'remove_from_batch', doc: 3 }]);
-    expect(screen.getByRole('heading', { level: 1, name: '3 Dokumente' })).toBeInTheDocument();
+    expect(screen.queryByTestId('batch-new')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'PDF hinzufügen' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /aus dem Stapel entfernen/ })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' })).toBeNull();
+    expect(screen.queryByTestId('batch-auto')).toBeNull();
+    expect(screen.queryByTestId('batch-auto-setting')).toBeNull();
+    // nur die vier Dokumente, keine weitere Karte
+    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
+    // Stand und Start bleiben
+    expect(screen.getByTestId('batch-output')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Alle signieren (3)' })).toBeEnabled();
+    expect(mock.dispatched.filter((e) => e.type === 'remove_from_batch' || e.type === 'set_batch_auto_position' || e.type === 'open_files')).toEqual([]);
+    // Karten öffnen weiterhin; verwaltet wird dann im Umschalter über dem Dokument
+    await user.click(within(row(list, 'Vertrag.pdf')).getByRole('button', { name: '„Vertrag.pdf“ öffnen und positionieren' }));
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    expect(mock.dispatched.filter((e) => e.type === 'open_batch_item')).toEqual([{ type: 'open_batch_item', doc: 4 }]);
+    expect(await screen.findByTestId('stack-count')).toHaveTextContent('4 von 4');
+    const dialog = await openSwitcher(user);
+    expect(within(dialog).getByTestId('batch-new')).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: '„Lieferschein_Scan.pdf“ aus dem Stapel entfernen' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' })).toBeInTheDocument();
   });
 
-  it('jedes noch nicht signierte Dokument lässt sich entfernen, nicht nur abgelehnte', async () => {
-    const { list, user, mock } = await openBatch();
-    const before = rows(list).length;
-    const first = rows(list)[0]!;
-    const name = within(first).getAllByText(/\.pdf$/)[0]?.textContent ?? '';
-    await user.click(within(first).getByRole('button', { name: `„${name}“ aus dem Stapel entfernen` }));
-    await waitFor(() => expect(rows(list)).toHaveLength(before - 1));
-    expect(mock.dispatched.filter((e) => e.type === 'remove_from_batch')).toHaveLength(1);
-    expect(within(list).queryByText(name)).toBeNull();
+  it('abgelehnte Datei im Umschalter aus dem Stapel entfernen; das Dokument bleibt offen (Zähler „1 von 3“)', async () => {
+    const { user, mock } = await openStack();
+    expect(rows(switcherList())).toHaveLength(4);
+    mock.dispatched.length = 0;
+    await user.click(within(row(switcherList(), 'Lieferschein_Scan.pdf')).getByRole('button', { name: '„Lieferschein_Scan.pdf“ aus dem Stapel entfernen' }));
+    await waitFor(() => expect(rows(switcherList())).toHaveLength(3));
+    // der Kern nimmt das Entfernen nur ohne offenes Dokument an: zurück – entfernen – wieder öffnen
+    await waitFor(() => expect(stackEvents(mock.dispatched)).toEqual([{ type: 'back_to_batch' }, { type: 'remove_from_batch', doc: 3 }, { type: 'open_batch_item', doc: 1 }]));
+    await reopened('Angebot_2026-118.pdf');
+    expect(within(switcherList()).queryByText('Lieferschein_Scan.pdf')).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dokumente im Stapel' })).not.toBeInTheDocument());
+    expect(await screen.findByTestId('stack-count')).toHaveTextContent('1 von 3');
+    expect(screen.queryByRole('heading', { level: 1, name: '3 Dokumente' })).toBeNull();
+  });
+
+  it('jedes noch nicht signierte Dokument lässt sich im Umschalter entfernen, nicht nur abgelehnte', async () => {
+    const { user, mock } = await openStack();
+    // offen, positioniert (QR), abgelehnt, bereit: jede Karte hat „entfernen“
+    const names = ['Angebot_2026-118.pdf', 'Auftragsbestaetigung_4711.pdf', 'Lieferschein_Scan.pdf', 'Vertrag.pdf'];
+    for (const name of names) expect(within(row(switcherList(), name)).getByRole('button', { name: `„${name}“ aus dem Stapel entfernen` })).toBeInTheDocument();
+    mock.dispatched.length = 0;
+    await user.click(within(row(switcherList(), 'Vertrag.pdf')).getByRole('button', { name: '„Vertrag.pdf“ aus dem Stapel entfernen' }));
+    await waitFor(() => expect(rows(switcherList())).toHaveLength(3));
+    expect(mock.dispatched.filter((e) => e.type === 'remove_from_batch')).toEqual([{ type: 'remove_from_batch', doc: 4 }]);
+    await reopened('Angebot_2026-118.pdf');
+    expect(within(switcherList()).queryByText('Vertrag.pdf')).toBeNull();
+    expect((await mock.view()).batch?.items.map((i) => i.name)).toEqual(names.slice(0, 3));
   });
 
   it('Analysewarnung im Stapel: „Bitte prüfen“, einzeln öffnen und bestätigen, zurück → bereit (wie der Kern: ohne eigenen Plan)', async () => {
@@ -475,7 +543,7 @@ describe('Einzeldokument aus dem Stapel (E2.6)', () => {
     expect(await screen.findByText('3 von 4 signiert, 1 abgelehnt')).toBeInTheDocument();
   });
 
-  it('weitere Dateien von außen („Öffnen mit“) während eines Einzeldokuments: Hinweis und „Zum Stapel“ (aktuelle Platzierung als Plan)', async () => {
+  it('weitere Dateien von außen („Öffnen mit“) während eines Einzeldokuments: Hinweis; „Zum Stapel“ bleibt im Dokument und zeigt den Umschalter', async () => {
     const { mock, user } = renderApp({ settings: settings(), pickFilesResult: [`${DIR}/Vertrag.pdf`] });
     await user.click(await screen.findByRole('button', { name: 'PDF auswählen' }));
     await screen.findByRole('application', { name: 'Signaturblock' });
@@ -485,9 +553,15 @@ describe('Einzeldokument aus dem Stapel (E2.6)', () => {
     });
     expect(await screen.findByText('Ein weiteres Dokument wurde hinzugefügt.')).toBeInTheDocument();
     await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Zum Stapel' }));
-    const list = await screen.findByRole('list', { name: 'Dokumente im Stapel' });
-    expect(within(row(list, 'Vertrag.pdf')).getByText('Positioniert')).toBeInTheDocument();
+    // nicht die Kartenansicht als Seite: das Dokument bleibt offen, der Umschalter liegt darüber
+    const dialog = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+    const list = within(dialog).getByRole('list', { name: 'Dokumente im Stapel' });
+    expect(within(row(list, 'Vertrag.pdf')).getByRole('button', { name: 'Vertrag.pdf, geöffnet' })).toBeInTheDocument();
     await waitFor(() => expect(within(row(list, 'Angebot.pdf')).getByText('Bereit')).toBeInTheDocument());
+    expect(screen.queryByRole('heading', { level: 1, name: '2 Dokumente' })).toBeNull();
+    expect(mock.dispatched.filter((e) => e.type === 'show_batch' || e.type === 'open_batch_item')).toEqual([{ type: 'show_batch' }, { type: 'open_batch_item', doc: 1 }]);
+    await user.keyboard('{Escape}');
+    expect(await screen.findByTestId('stack-count')).toHaveTextContent('1 von 2');
   });
 });
 
@@ -664,23 +738,28 @@ describe('Titel der Zusammenfassung (Nachtrag 4: BatchSummaryView::aborted)', ()
   });
 });
 
-describe('Automatische Positionierung im Stapel (Nachtrag 8)', () => {
-  const autoToggle = () => screen.getByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' });
+describe('Automatische Positionierung im Stapel (Nachtrag 8) – im Umschalter über dem offenen Dokument', () => {
+  const autoToggle = () => within(switcher()).getByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' });
   const autoEvents = (events: UiEvent[]) => events.filter((e) => e.type === 'set_batch_auto_position');
+  const OPEN = 'Angebot_2026-118.pdf';
 
   it('Einstellung aus: Schalter „Für diesen Stapel automatisch positionieren“ – QR-Eintrag gilt als „Bereit“, startet nichts; axe', async () => {
-    const { list, mock, user } = await openBatch();
+    const { mock, user } = await openStack();
     const toggle = autoToggle();
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAccessibleDescription('Alle Dokumente werden automatisch platziert und sind bereit zum Signieren – nur für diesen Stapel, die Einstellung bleibt unverändert.');
     expect(screen.queryByTestId('batch-auto-setting')).not.toBeInTheDocument();
-    expect(within(row(list, 'Auftragsbestaetigung_4711.pdf')).getByText('Positioniert')).toBeInTheDocument();
-    // ohne eigene Platzierungen keine Rückfrage
+    expect(within(row(switcherList(), 'Auftragsbestaetigung_4711.pdf')).getByText('Positioniert')).toBeInTheDocument();
+    // ohne eigene Platzierungen keine Rückfrage; der Kern bekommt das Ereignis ohne offenes Dokument (zurück – Ereignis – wieder öffnen)
+    mock.dispatched.length = 0;
     await user.click(toggle);
-    expect(autoEvents(mock.dispatched)).toEqual([{ type: 'set_batch_auto_position', enabled: true, replace_manual: false }]);
+    await waitFor(() =>
+      expect(stackEvents(mock.dispatched)).toEqual([{ type: 'back_to_batch' }, { type: 'set_batch_auto_position', enabled: true, replace_manual: false }, { type: 'open_batch_item', doc: 1 }]),
+    );
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     await waitFor(() => expect(autoToggle()).toBeChecked());
-    const qr = row(list, 'Auftragsbestaetigung_4711.pdf');
+    await reopened(OPEN);
+    const qr = row(switcherList(), 'Auftragsbestaetigung_4711.pdf');
     expect(within(qr).getByText('Bereit')).toBeInTheDocument();
     expect(within(qr).getByText('im QR-Platzhalter')).toBeInTheDocument();
     // die Einstellung bleibt unverändert
@@ -690,21 +769,30 @@ describe('Automatische Positionierung im Stapel (Nachtrag 8)', () => {
     // ausschalten: wieder wie eingestellt
     await user.click(autoToggle());
     await waitFor(() => expect(autoToggle()).not.toBeChecked());
-    expect(within(row(list, 'Auftragsbestaetigung_4711.pdf')).getByText('Positioniert')).toBeInTheDocument();
+    await reopened(OPEN);
+    expect(within(row(switcherList(), 'Auftragsbestaetigung_4711.pdf')).getByText('Positioniert')).toBeInTheDocument();
+    expect(autoEvents(mock.dispatched).at(-1)).toEqual({ type: 'set_batch_auto_position', enabled: false, replace_manual: false });
+    expect(sessions(mock.dispatched)).toEqual([]);
   });
 
   it('von Hand platziert: Rückfrage – „Behalten“ (Vorauswahl) behält den Plan, „Auch dieses automatisch platzieren“ setzt ihn neu; Escape ändert nichts (Einzahl bei einem Dokument)', async () => {
     const { list, user, mock } = await openBatch();
-    await user.click(within(row(list, 'Angebot_2026-118.pdf')).getByRole('button', { name: '„Angebot_2026-118.pdf“ öffnen und positionieren' }));
+    await user.click(within(row(list, OPEN)).getByRole('button', { name: `„${OPEN}“ öffnen und positionieren` }));
     const sticker = await screen.findByRole('application', { name: 'Signaturblock' });
     fireEvent.keyDown(sticker, { key: 'ArrowUp' });
     await waitFor(() => expect((async () => (await mock.view()).document?.origin)()).resolves.toBe('user'));
-    await toOverview(mock);
-    const back = await screen.findByRole('list', { name: 'Dokumente im Stapel' });
-    expect(within(row(back, 'Angebot_2026-118.pdf')).getByText('Seite 2, selbst platziert')).toBeInTheDocument();
+    // weiter zum nächsten Dokument: die Platzierung wird Plan des Eintrags
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Nächstes Dokument' }));
+    expect(await screen.findByTestId('stack-count')).toHaveTextContent('2 von 4');
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    const NEXT = 'Auftragsbestaetigung_4711.pdf';
+    await openSwitcher(user);
+    await reopened(NEXT);
+    expect(within(row(switcherList(), OPEN)).getByText('Seite 2, selbst platziert')).toBeInTheDocument();
     expect((await mock.view()).batch?.manual_plans).toBe(1);
 
-    // Escape: nichts geändert
+    // Escape: nichts geändert, der Umschalter bleibt
+    mock.dispatched.length = 0;
     await user.click(autoToggle());
     let ask = await screen.findByRole('alertdialog', { name: 'Eigene Platzierung behalten?' });
     expect(ask).toHaveTextContent('Ein Dokument haben Sie selbst platziert. Soll es ebenfalls automatisch platziert werden?');
@@ -712,54 +800,78 @@ describe('Automatische Positionierung im Stapel (Nachtrag 8)', () => {
     await expectNoAxeViolations();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-    expect(autoEvents(mock.dispatched)).toEqual([]);
+    expect(stackEvents(mock.dispatched)).toEqual([]);
     expect(autoToggle()).not.toBeChecked();
 
     // „Behalten“: an, der eigene Plan bleibt
     await user.click(autoToggle());
     ask = await screen.findByRole('alertdialog', { name: 'Eigene Platzierung behalten?' });
     await user.click(within(ask).getByRole('button', { name: 'Behalten' }));
-    expect(autoEvents(mock.dispatched).at(-1)).toEqual({ type: 'set_batch_auto_position', enabled: true, replace_manual: false });
+    await waitFor(() =>
+      expect(stackEvents(mock.dispatched)).toEqual([{ type: 'back_to_batch' }, { type: 'set_batch_auto_position', enabled: true, replace_manual: false }, { type: 'open_batch_item', doc: 2 }]),
+    );
     await waitFor(() => expect(autoToggle()).toBeChecked());
-    expect(within(row(back, 'Angebot_2026-118.pdf')).getByText('Positioniert')).toBeInTheDocument();
-    expect(within(row(back, 'Angebot_2026-118.pdf')).getByText('Seite 2, selbst platziert')).toBeInTheDocument();
+    await reopened(NEXT);
+    expect(within(row(switcherList(), OPEN)).getByText('Positioniert')).toBeInTheDocument();
+    expect(within(row(switcherList(), OPEN)).getByText('Seite 2, selbst platziert')).toBeInTheDocument();
 
     // aus und wieder an mit „Auch dieses automatisch platzieren“ (ein Dokument – Einzahl wie im Text, iPhone 17e, Android)
     await user.click(autoToggle());
     await waitFor(() => expect(autoToggle()).not.toBeChecked());
+    await reopened(NEXT);
     await user.click(autoToggle());
     ask = await screen.findByRole('alertdialog', { name: 'Eigene Platzierung behalten?' });
     await user.click(within(ask).getByRole('button', { name: 'Auch dieses automatisch platzieren' }));
-    expect(autoEvents(mock.dispatched).at(-1)).toEqual({ type: 'set_batch_auto_position', enabled: true, replace_manual: true });
-    await waitFor(() => expect(within(row(back, 'Angebot_2026-118.pdf')).getByText('Bereit')).toBeInTheDocument());
-    expect(within(row(back, 'Angebot_2026-118.pdf')).getByText('automatisch platziert')).toBeInTheDocument();
+    await waitFor(() => expect(autoEvents(mock.dispatched).at(-1)).toEqual({ type: 'set_batch_auto_position', enabled: true, replace_manual: true }));
+    await waitFor(() => expect(within(row(switcherList(), OPEN)).getByText('Bereit')).toBeInTheDocument());
+    expect(within(row(switcherList(), OPEN)).getByText('automatisch platziert')).toBeInTheDocument();
+    await reopened(NEXT);
     expect((await mock.view()).batch?.manual_plans).toBe(0);
     expect(sessions(mock.dispatched)).toEqual([]);
   });
 
   it('nach dem Lauf gilt wieder die Einstellung (Mock wie der Kern)', async () => {
-    const { mock, user } = await openBatch();
+    const { mock, user } = await openStack();
     await user.click(autoToggle());
     await waitFor(() => expect(autoToggle()).toBeChecked());
-    await user.click(screen.getByRole('button', { name: 'Alle signieren (3)' }));
+    await reopened(OPEN);
+    // „Alle signieren“ aus dem Umschalter führt in die Seitenlage und startet dort
+    await user.click(within(switcher()).getByRole('button', { name: 'Alle signieren (3)' }));
     const dialog = await login(user);
-    await confirmation(dialog, 1, 3, 'Angebot_2026-118.pdf');
+    await confirmation(dialog, 1, 3, OPEN);
     expect((await mock.view()).batch?.auto_position_once).toBe(true);
     await user.keyboard('{Escape}');
     await user.click(await within(dialog).findByRole('button', { name: 'Stapel abbrechen' }));
     expect(await screen.findByText('Stapel abgebrochen')).toBeInTheDocument();
     expect((await mock.view()).batch?.auto_position_once).toBe(false);
+    // die Seite zeigt keinen Schalter; im Umschalter über einem wieder geöffneten Dokument steht er auf „aus“
+    expect(screen.queryByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' })).toBeNull();
+    const list = screen.getByRole('list', { name: 'Dokumente im Stapel' });
+    await user.click(within(row(list, 'Vertrag.pdf')).getByRole('button', { name: '„Vertrag.pdf“ öffnen und positionieren' }));
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    await openSwitcher(user);
     expect(autoToggle()).not.toBeChecked();
   });
 
   it('Einstellung an: Hinweis „Automatische Positionierung (laut Einstellung)“ statt Schalter; englisch', async () => {
-    const { unmount } = renderApp({ view: batchOverview(batchData({ auto_position_setting: true })) });
-    expect(await screen.findByTestId('batch-auto-setting')).toHaveTextContent('Automatische Positionierung (laut Einstellung)');
+    /** fester Zustand: Stapel mit dem offenen Dokument (`DOC`) an vierter Stelle */
+    const stack = (extra: Parameters<typeof batchData>[0], lang: 'de' | 'en' = 'de') =>
+      workspaceView(documentView(), { batch: batchData({ open_item: DOC.id, items: [...batchData().items.slice(0, 3), batchItem({ doc: DOC.id })], ...extra }) }, lang);
+    const { unmount, user } = renderApp({ view: stack({ auto_position_setting: true }) });
+    await user.click(await screen.findByTestId('stack-count'));
+    expect(await within(await screen.findByRole('dialog', { name: 'Dokumente im Stapel' })).findByTestId('batch-auto-setting')).toHaveTextContent('Automatische Positionierung (laut Einstellung)');
     expect(screen.queryByRole('switch', { name: /automatisch positionieren/ })).not.toBeInTheDocument();
     await expectNoAxeViolations();
     unmount();
-    renderApp({ view: batchOverview(batchData({ auto_position_once: true }), { language: 'en' }) });
-    expect(await screen.findByRole('switch', { name: 'Position automatically for this batch' })).toBeChecked();
+    // die Seite nennt auch die Einstellung nicht (sie verwaltet nicht)
+    const page = renderApp({ view: batchOverview(batchData({ auto_position_setting: true })) });
+    await screen.findByRole('list', { name: 'Dokumente im Stapel' });
+    expect(screen.queryByTestId('batch-auto-setting')).toBeNull();
+    page.unmount();
+    const en = renderApp({ view: stack({ auto_position_once: true }, 'en') });
+    await en.user.click(await screen.findByTestId('stack-count'));
+    const dialog = await screen.findByRole('dialog', { name: 'Documents in the batch' });
+    expect(within(dialog).getByRole('switch', { name: 'Position automatically for this batch' })).toBeChecked();
   });
 });
 
