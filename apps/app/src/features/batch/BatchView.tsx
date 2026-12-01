@@ -24,7 +24,7 @@ import { useCallback, useEffect, useId, useState, type KeyboardEvent } from 'rea
 import { Button as AriaButton } from 'react-aria-components';
 import { useApp } from '../../app/context';
 import { webProfile } from '../../core/web-profile';
-import { isMobile, type BackendId, type BatchFlowView, type BatchItemView, type BatchView as BatchViewData, type DocId, type UiEvent } from '../../core/types';
+import { isMobile, type BackendId, type BatchFlowView, type BatchItemView, type BatchView as BatchViewData, type DocId, type DocumentView, type UiEvent } from '../../core/types';
 import { AccessButton, Badge, Button, Details, IconButton, keyShortcut, Progress, Spinner } from '../../ui/controls';
 import { DialogHeader } from '../../ui/Dialog';
 import { IconAlert, IconCheckCircle, IconClock, IconDownload, IconFolder, IconInfo, IconLayers, IconLock, IconPlus, IconSignature, IconTarget, IconTrash } from '../../ui/Icons';
@@ -207,7 +207,7 @@ export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewD
 
       <ul className="batch-list" aria-label={t.t('ng-ui-batch-list')} onKeyDown={onKeyDown}>
         {batch.items.map((item) => (
-          <BatchCard key={item.doc} item={item} running={running} flow={flow} current={item.doc === openDoc} reviewed={openSignable && item.doc === openDoc} onOpen={() => open(item.doc)} onRemove={overlay ? () => remove(item.doc) : undefined} isDisabled={busy} />
+          <BatchCard key={item.doc} item={item.doc === openDoc && openSignable && view.document ? liveItem(item, view.document) : item} running={running} flow={flow} current={item.doc === openDoc} reviewed={openSignable && item.doc === openDoc} onOpen={() => open(item.doc)} onRemove={overlay ? () => remove(item.doc) : undefined} isDisabled={busy} />
         ))}
         {/* Stapel verwalten (hinzufügen, entfernen, automatisch positionieren) nur im Umschalter über dem Dokument –
             die Seite zeigt Stand, Lauf und Ergebnis (Nachtrag 33) */}
@@ -299,6 +299,28 @@ export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewD
   );
 }
 
+/**
+ * Stand des gerade offenen Dokuments für seine Karte im Umschalter: Der Kern führt den Eintrag bis zum Zurücklegen
+ * mit dem Stand von vor dem Öffnen (etwa „Bereit“, obwohl inzwischen von Hand platziert, oder „Bitte prüfen“ nach
+ * bestätigter Warnung) – die Karte zeigt, was im Arbeitsbereich gilt.
+ */
+function liveItem(item: BatchItemView, doc: DocumentView): BatchItemView {
+  const manual = !isAutoPlaced(doc);
+  const page = { kind: 'manual', page: doc.placement.page_index } as const;
+  const position: BatchItemView['position'] = doc.invisible
+    ? { kind: 'invisible' }
+    : doc.target.kind === 'qr'
+      ? { kind: 'qr' }
+      : doc.target.kind === 'field'
+        ? item.position.kind === 'field'
+          ? item.position
+          : page
+        : manual
+          ? page
+          : { kind: 'auto' };
+  return { ...item, status: { state: manual ? 'positioned' : 'ready' }, position };
+}
+
 function BatchCard({ item, running, flow, current, reviewed = false, onOpen, onRemove, isDisabled }: { item: BatchItemView; running: boolean; flow: BatchFlowView | null; current: boolean; /** Warnung des offenen Dokuments schon bestätigt („Trotzdem signieren“): der Kern führt den Eintrag bis zum Zurücklegen noch als „Bitte prüfen“ */ reviewed?: boolean; onOpen: () => void; /** fehlt auf der Seite: verwaltet wird nur im Umschalter */ onRemove?: () => void; /** Entfernen gesperrt (Wechsel läuft) */ isDisabled?: boolean }) {
   const { t, bridge } = useApp();
   const statusId = useId();
@@ -345,7 +367,7 @@ function BatchCard({ item, running, flow, current, reviewed = false, onOpen, onR
           onPress={onOpen}
           aria-label={t.t(current ? 'ng-ui-stack-current' : 'ng-ui-batch-open', { name: item.name })}
           aria-current={current ? 'true' : undefined}
-          aria-describedby={current ? undefined : statusId}
+          aria-describedby={statusId}
           autoFocus={current}
         >
           {content}
@@ -354,13 +376,13 @@ function BatchCard({ item, running, flow, current, reviewed = false, onOpen, onR
         <div className="batch-card-main">{content}</div>
       )}
       {/* Beschreibung des Kartenknopfs (Status + Detail), damit er beim Tabben nicht nur den Dateinamen nennt */}
-      {openable && !current ? (
+      {openable ? (
         <span id={statusId} hidden>
           {detail ? `${label}, ${detail}` : label}
         </span>
       ) : null}
-      {/* das offene Dokument ist markiert und braucht keinen Status */}
-      {current ? null : (
+      {/* auch das offene Dokument zeigt seinen Stand (`liveItem`): wer dort platziert hat, soll es hier sehen */}
+      {
         <span className="batch-card-status">
           <Badge tone={statusTone(s)} icon={icon}>
             {label}
@@ -374,7 +396,7 @@ function BatchCard({ item, running, flow, current, reviewed = false, onOpen, onR
             </Details>
           ) : null}
         </span>
-      )}
+      }
       {s.state === 'needs_review' && !running && !reviewed ? (
         <Button variant="secondary" size="sm" onPress={onOpen}>
           <IconAlert size={15} />
