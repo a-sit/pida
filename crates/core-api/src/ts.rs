@@ -695,6 +695,8 @@ pub fn typescript_bindings_with_names() -> (String, Vec<String>) {
         UpdateCheckView,
         // Backlog Nr. 33
         UpdateHintView,
+        UpdateInstallView,
+        UpdateInstallState,
     );
     (out, names)
 }

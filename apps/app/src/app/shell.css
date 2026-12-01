@@ -23,15 +23,6 @@
   background: var(--c-surface);
   border-bottom: 1px solid var(--c-border);
 }
-/* dezentes Rot-Weiß-Rot an der Oberkante */
-.app-header::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 3px;
-  background: linear-gradient(to bottom, #c8102e 0 1px, #ffffff 1px 2px, #c8102e 2px 3px);
-  opacity: 0.9;
-}
 .brand {
   display: flex;
   align-items: center;

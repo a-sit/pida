@@ -154,6 +154,7 @@ impl WebCore {
             workspace_ui: Some(true),
             batch_overview: Some(true),
             update_transport: None,
+            update_public_key: None,
             policy: Some(policy),
             id_austria_backend: Some(Arc::new(pida_backend_atrust_web::AtrustWebBackend::new(Arc::new(WebSlRelay)))),
             ..CoreOptions::default()

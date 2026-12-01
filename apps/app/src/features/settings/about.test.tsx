@@ -242,6 +242,14 @@ describe('Über PIDA mit dem Mock-Kern: Abläufe und Live-Region', () => {
     expect(mock.openedUrls).toEqual(['https://github.com/a-sit/pida/releases/tag/v0.3.0']);
   });
 
+  it('neue Version (Mock, Desktop): „Jetzt aktualisieren“ neben dem Link (Nachtrag 34)', async () => {
+    const { about, mock, user } = await openMockAbout({ update: 'available' });
+    const card = within(about).getByRole('group', { name: 'Updates' });
+    await user.click(within(card).getByRole('button', { name: 'Jetzt aktualisieren' }));
+    expect(mock.dispatched).toContainEqual({ type: 'install_update' });
+    expect(await within(card).findByText('Version 0.3.0 wird installiert – PIDA startet gleich neu.')).toBeInTheDocument();
+  });
+
   it('Android (Mock): Update-Zeile wie am Desktop; neue Version führt in den Play Store', async () => {
     const { about, mock, user } = await openMockAbout({ platform: 'android', update: 'available' });
     const card = within(about).getByRole('group', { name: 'Updates' });

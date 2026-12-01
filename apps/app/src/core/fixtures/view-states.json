@@ -72,7 +72,8 @@
       "step": {
         "step": "starting"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -149,7 +150,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -237,7 +239,8 @@
         ],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -325,7 +328,8 @@
         ],
         "step": "loading"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -421,7 +425,8 @@
         },
         "step": "warning"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -551,7 +556,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -654,7 +660,8 @@
         "qr": null,
         "step": "placeholder"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -751,7 +758,8 @@
         },
         "step": "placeholder"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -866,7 +874,8 @@
         },
         "step": "position"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -976,7 +985,8 @@
         },
         "step": "position"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -1121,7 +1131,8 @@
         ],
         "step": "backend"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -1228,7 +1239,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -1335,7 +1347,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -1442,7 +1455,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -1549,7 +1563,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -1661,7 +1676,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -1768,7 +1784,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -1888,7 +1905,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -2008,7 +2026,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -2128,7 +2147,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -2248,7 +2268,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -2370,7 +2391,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -2495,7 +2517,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -2614,7 +2637,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -2733,7 +2757,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -2852,7 +2877,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -2971,7 +2997,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -3100,7 +3127,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -3221,7 +3249,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -3341,7 +3370,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -3461,7 +3491,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -3580,7 +3611,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -3701,7 +3733,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -3815,7 +3848,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -3929,7 +3963,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -4043,7 +4078,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -4157,7 +4193,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -4270,7 +4307,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -4383,7 +4421,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -4496,7 +4535,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -4609,7 +4649,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -4726,7 +4767,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -4839,7 +4881,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -4952,7 +4995,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -5065,7 +5109,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -5178,7 +5223,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -5291,7 +5337,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -5404,7 +5451,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -5489,7 +5537,8 @@
         },
         "step": "output"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -5589,7 +5638,8 @@
         },
         "step": "output"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -5674,7 +5724,8 @@
         },
         "step": "output"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -5762,7 +5813,8 @@
         },
         "step": "output"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -5849,7 +5901,8 @@
         "retry": true,
         "step": "error"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -5926,7 +5979,8 @@
         "exit_code": 4,
         "step": "finished"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -6110,7 +6164,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -6265,7 +6320,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -6369,7 +6425,8 @@
         ],
         "step": "backend"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -6452,7 +6509,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -6534,7 +6592,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -6981,7 +7040,8 @@
         },
         "step": "position"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -7412,7 +7472,8 @@
         },
         "step": "position"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -7859,7 +7920,8 @@
         },
         "step": "position"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -8305,7 +8367,8 @@
         },
         "step": "position"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -8528,7 +8591,8 @@
         },
         "step": "position"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -8907,7 +8971,8 @@
         },
         "step": "warning"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -9304,7 +9369,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -9701,7 +9767,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -10098,7 +10165,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -10495,7 +10563,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -10892,7 +10961,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -11289,7 +11359,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -11686,7 +11757,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -12083,7 +12155,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -12480,7 +12553,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -12877,7 +12951,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -13274,7 +13349,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -13671,7 +13747,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -14026,7 +14103,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -14381,7 +14459,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -14733,7 +14812,8 @@
         ],
         "step": "signing"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -14818,7 +14898,8 @@
         "retry": false,
         "step": "error"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -14903,7 +14984,8 @@
         "retry": false,
         "step": "error"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -14988,7 +15070,8 @@
         "retry": false,
         "step": "error"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -15363,7 +15446,8 @@
         "retry": true,
         "step": "error"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -15448,7 +15532,8 @@
         "retry": false,
         "step": "error"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -15533,7 +15618,8 @@
         "retry": false,
         "step": "error"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -15618,7 +15704,8 @@
         "retry": false,
         "step": "error"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -16015,7 +16102,8 @@
         },
         "step": "output"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -16412,7 +16500,8 @@
         },
         "step": "output"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -16774,7 +16863,8 @@
       "step": {
         "step": "batch"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -17136,7 +17226,8 @@
       "step": {
         "step": "batch"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -17498,7 +17589,8 @@
       "step": {
         "step": "batch"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -17842,7 +17934,8 @@
       "step": {
         "step": "batch"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -17932,7 +18025,8 @@
       "step": {
         "step": "batch"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -18294,7 +18388,8 @@
       "step": {
         "step": "batch"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -18656,7 +18751,8 @@
       "step": {
         "step": "batch"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -18748,7 +18844,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -18825,7 +18922,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -18907,7 +19005,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -18989,7 +19088,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -19194,7 +19294,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -19325,7 +19426,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -19414,7 +19516,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -19503,7 +19606,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -19592,7 +19696,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -19681,7 +19786,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -19770,7 +19876,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -19859,7 +19966,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -19948,7 +20056,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   },
   {
@@ -20061,7 +20170,8 @@
         "queue": [],
         "step": "open"
       },
-      "update_hint": null
+      "update_hint": null,
+      "update_install": null
     }
   }
 ]

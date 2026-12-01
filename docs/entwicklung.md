@@ -386,8 +386,15 @@ Noch kein Release-Workflow; die Bausteine stehen fest:
    Über-Fenster; dazu SBOM (CycloneDX) und `cargo deny check` als Gate (Plan §2.5).
 5. **Signieren nur in der CI** (Plan §9.3): Windows Artifact Signing/HSM, Apple `notarytool`/`stapler`
    (PDFium-dylib mitsigniert), Linux-Repo-Schlüssel offline; Mobile über die Stores.
-6. **Updates** (Plan §9.4): Tauri-Updater mit Ed25519-Signatur und eigenem Manifest; Linux über
-   Paketquellen/Flathub.
+6. **Updates** (Plan §9.4, ADR 0004 Nachtrag 34): Update in der App unter Windows (Setup-Programm) und macOS –
+   eigener Lader über `pida-net` mit Minisign/Ed25519-Signatur, ohne Manifest: Die App erkennt ein Update-Paket an
+   den Dateien des Release. Bei einem Tag `v*` signiert der Job `update-signatures` (`release-bundles.yml`) das
+   macOS-Paket (`PIDA.app` als `.tar.gz`) und das Windows-Setup-Programm; der private Schlüssel liegt nur als Secret
+   der GitHub-Umgebung „release“ (Sicherung beim Auftraggeber). Zum Release gehören deshalb vier weitere Dateien:
+   `PIDA_<v>_macos_arm64.app.tar.gz`, `PIDA_<v>_windows_x64-setup.exe.sig`,
+   `PIDA_<v>_macos_arm64.app.tar.gz.sig` (Artefakt `pida-update-signatures`) – das Setup-Programm selbst ist ohnehin
+   dabei. Fehlt eine davon, bietet die App nur den Link an. Die Signaturen gelten für genau die Dateien aus dem Job
+   `bundle`: nach dem Signieren nicht neu bauen oder verändern, nur umbenennen. Linux über Paketquellen/Flathub.
 7. **Abnahme**: Größen-Gate ≤ 25 MB je Desktop-Installer (Plan §9.1), Smoke-Test je Paket.
 8. **Herausgeber und Urheberrecht** (ADR 0004 Nachtrag 21): `bundle.publisher = "A-SIT"`, `bundle.copyright =
    "© 2026 A-SIT · EUPL-1.2"` und `bundle.homepage` in `apps/app/src-tauri/tauri.conf.json` (Windows `CompanyName`/

@@ -307,7 +307,8 @@
       },
       "step": "position"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "atrust_done": {
     "about": {
@@ -603,7 +604,8 @@
       },
       "step": "output"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "atrust_editing": {
     "about": {
@@ -907,7 +909,8 @@
       },
       "step": "position"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "atrust_login": {
     "about": {
@@ -1218,7 +1221,8 @@
       ],
       "step": "signing"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "atrust_network_error": {
     "about": {
@@ -1501,7 +1505,8 @@
       "retry": true,
       "step": "error"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "atrust_tan": {
     "about": {
@@ -1811,7 +1816,8 @@
       ],
       "step": "signing"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "doc_auto_locked": {
     "about": {
@@ -2133,7 +2139,8 @@
       },
       "step": "position"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "doc_field_auto": {
     "about": {
@@ -2557,7 +2564,8 @@
       },
       "step": "position"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "doc_parked": {
     "about": {
@@ -2713,7 +2721,8 @@
       "queue": [],
       "step": "open"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "doc_pdfa_detected": {
     "about": {
@@ -3044,7 +3053,8 @@
       },
       "step": "position"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "doc_pdfa_forced": {
     "about": {
@@ -3366,7 +3376,8 @@
       },
       "step": "position"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "doc_qr_auto": {
     "about": {
@@ -3691,7 +3702,8 @@
       },
       "step": "position"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "keystore_done": {
     "about": {
@@ -4030,7 +4042,8 @@
       },
       "step": "output"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "keystore_editing": {
     "about": {
@@ -4377,7 +4390,8 @@
       },
       "step": "position"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "keystore_signing": {
     "about": {
@@ -4718,7 +4732,8 @@
       ],
       "step": "signing"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "settings_open": {
     "about": {
@@ -5120,7 +5135,8 @@
       },
       "step": "position"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "settings_partial": {
     "about": {
@@ -5524,6 +5540,7 @@
       },
       "step": "position"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   }
 }

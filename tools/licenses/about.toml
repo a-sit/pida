@@ -169,3 +169,12 @@ checksum = "6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a"
 path = "LICENSE-LIBM-MIT"
 license = "MIT"
 checksum = "9eff396a99bafd208e7126602420d6864f6066c08b84485a5b032320a9c01997"
+
+# minisign-verify (Signaturprüfung der Update-Pakete, ADR 0004 Nachtrag 34): Lizenztext mit Urheber liegt im Paket,
+# cargo-about erkennt ihn wegen des Zeilenumbruchs nicht sicher als MIT.
+[minisign-verify.clarify]
+license = "MIT"
+[[minisign-verify.clarify.files]]
+path = "LICENSE"
+license = "MIT"
+checksum = "42c8695fbc468866d9756be99af0ba4e37d733f8daa3c8827c8d80b8bec1b2f9"

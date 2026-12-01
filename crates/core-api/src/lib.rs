@@ -146,7 +146,8 @@
 //! Versionsdatum (beim Bauen eingebettet), Links und [`UpdateCheckView`]; geprüft wird nur am Desktop mit Oberfläche
 //! (GitHub-Releases über `pida-net`, beim Start höchstens einmal je 24 h im Hintergrund, beim Öffnen von „Über PIDA“
 //! bzw. auf Klick mit `check_for_updates`), nie mit Richtlinie „aus“; Transport austauschbar
-//! ([`CoreOptions::update_transport`]). Lädt und installiert nichts.
+//! ([`CoreOptions::update_transport`]). Geladen und installiert wird nur auf ausdrücklichen Klick („Jetzt
+//! aktualisieren“, Windows mit Setup-Programm und macOS; Nachtrag 34) und nur ein Paket mit gültiger Signatur.
 //!
 //! Ownership: **Integration**.
 
@@ -211,7 +212,7 @@ pub use view::ParkedWorkView;
 // Nachtrag 12 (Randfälle aus dem Mobile-Check: Stapelwortlaut je Signiermittel, Hinweis zum Teilen auf iOS)
 pub use view::{BatchFlowView, ShareHintView};
 // Nachtrag 21 („Über PIDA“ und Update-Prüfung)
-pub use view::{AboutView, UpdateCheckState, UpdateCheckView, UpdateHintView};
+pub use view::{AboutView, UpdateCheckState, UpdateCheckView, UpdateHintView, UpdateInstallState, UpdateInstallView};
 
 use pida_backend_api::{Platform, SignatureBackend};
 use pida_config::{Overlay, Paths, Policy, SecretStore};
@@ -345,6 +346,9 @@ pub struct CoreOptions {
     /// ([`update::NetTransport`], GitHub-Releases); Tests setzen einen Ersatz ein. `None` = nie prüfen
     /// ([`CoreOptions::isolated`]: kein Netz in Tests). Geprüft wird ohnehin nur am Desktop mit Oberfläche.
     pub update_transport: Option<Arc<dyn update::UpdateTransport>>,
+    /// Schlüssel der Update-Pakete (ADR 0004 Nachtrag 34): Standard [`update::UPDATE_PUBLIC_KEY`]; Tests setzen den
+    /// ihres Testpakets.
+    pub update_public_key: Option<String>,
 }
 
 impl Default for CoreOptions {
@@ -372,6 +376,7 @@ impl Default for CoreOptions {
             workspace_ui: None,
             batch_overview: None,
             update_transport: Some(Arc::new(update::NetTransport)),
+            update_public_key: None,
         }
     }
 }
@@ -460,6 +465,7 @@ fn initial_view(lang: Lang, platform: Platform) -> ViewState {
         share_hint: None,
         about: None,
         update_hint: None,
+        update_install: None,
     }
 }
 
@@ -585,7 +591,12 @@ impl Core {
         // „Über PIDA“, Update-Prüfung (Nachtrag 21, iOS/Android: Nachtrag 31): nur mit Oberfläche wird der
         // Zwischenspeicher gelesen
         let transport = options.update_transport.clone().filter(|_| !config.headless);
-        let updates = update::UpdateState::new(&config.app_version, transport, &config.paths.cache_dir);
+        let updates = update::UpdateState::new(
+            &config.app_version,
+            transport,
+            &config.paths.cache_dir,
+            options.update_public_key.as_deref(),
+        );
         let task = CoreTask::new(
             shared.clone(),
             cfg,

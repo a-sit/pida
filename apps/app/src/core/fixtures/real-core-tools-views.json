@@ -137,7 +137,8 @@
       "queue": [],
       "step": "open"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "first_run_fresh": {
     "about": {
@@ -269,7 +270,8 @@
       "queue": [],
       "step": "open"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "first_run_imported": {
     "about": {
@@ -410,7 +412,8 @@
       "queue": [],
       "step": "open"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   },
   "first_run_migration": {
     "about": {
@@ -616,6 +619,7 @@
       "queue": [],
       "step": "open"
     },
-    "update_hint": null
+    "update_hint": null,
+    "update_install": null
   }
 }

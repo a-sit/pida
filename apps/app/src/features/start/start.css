@@ -343,3 +343,27 @@
     justify-self: stretch;
   }
 }
+
+/* Update in der App (Nachtrag 34): Knopf, Hinweis bzw. Fortschritt – auf der Startseite und unter „Über PIDA“ */
+.update-install {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin: var(--sp-2) 0;
+}
+.update-install-status {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-weight: var(--fw-medium);
+}
+.update-install-note {
+  font-size: var(--fs-12);
+  color: var(--c-text-3);
+}
+.update-install-error {
+  font-weight: var(--fw-medium);
+}
+.about-update .update-install {
+  grid-column: 1 / -1;
+}

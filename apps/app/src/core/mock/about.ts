@@ -15,7 +15,7 @@
  *   (noch kein Ergebnis; das Öffnen prüft), `checking` (die Prüfung endet nie – für Screenshots).
  * - Startseite (Backlog Nr. 33): `update_hint` bei bekannter neuer Version, bis `dismiss_update_hint`.
  */
-import type { AboutView, UpdateCheckState, UpdateCheckView, UpdateHintView } from '../types';
+import type { AboutView, UpdateCheckState, UpdateCheckView, UpdateHintView, UpdateInstallView } from '../types';
 import type { PolicyMock } from './settings';
 import type { MockArea, MockCtx, MockOptions, MockUpdateScenario } from './shared';
 
@@ -43,6 +43,10 @@ interface AboutState {
   attempts: number;
   /** Startseite: Hinweis für diese Version ausgeblendet (`dismiss_update_hint`) */
   dismissed: string | null;
+  /** Update in der App möglich (Desktop außer Linux – wie der Kern mit Ziel der Shell und signiertem Paket) */
+  selfUpdate: boolean;
+  /** Stand nach `install_update` */
+  install: 'idle' | 'downloading' | 'installing';
 }
 
 const AT = '2026-10-17T10:42:17+02:00';
@@ -106,6 +110,15 @@ function hint(s: AboutState, ctx: MockCtx): UpdateHintView | null {
   return { version: o.latest, release_url: s.url(o.latest) };
 }
 
+/** `ViewState::update_install` (Nachtrag 34): Angebot bei neuer Version, danach laden → installieren. */
+function install(s: AboutState, ctx: MockCtx): UpdateInstallView | null {
+  if (!s.selfUpdate || s.policy?.update_check === false) return null;
+  const o = s.outcome;
+  if (o?.kind !== 'checked' || compare(o.latest, MOCK_VERSION) <= 0) return null;
+  void ctx;
+  return { version: o.latest, state: s.install === 'idle' ? 'available' : s.install, reason: null };
+}
+
 export const aboutArea: MockArea<AboutState> = {
   init(o: MockOptions & { policy?: PolicyMock }) {
     const scenario = o.update ?? 'up_to_date';
@@ -113,7 +126,7 @@ export const aboutArea: MockArea<AboutState> = {
     const url = (version: string) => (platform === 'android' ? PLAY_STORE : platform === 'ios' ? TESTFLIGHT : `${REPO}/releases/tag/v${version}`);
     const policy = o.policy;
     const enabledAtStart = policy?.update_check ?? o.settings?.general.update_check ?? true;
-    const s: AboutState = { scenario, url, policy, running: false, outcome: null, explicit: false, enabled: enabledAtStart, attempts: 0, dismissed: null };
+    const s: AboutState = { scenario, url, policy, running: false, outcome: null, explicit: false, enabled: enabledAtStart, attempts: 0, dismissed: null, selfUpdate: platform === 'desktop', install: 'idle' };
     // Prüfung beim Start (wie aus dem Zwischenspeicher): erlaubt und eingeschaltet
     if (policy?.update_check !== false && enabledAtStart && scenario !== 'unchecked' && scenario !== 'checking') {
       s.attempts = 1;
@@ -126,6 +139,16 @@ export const aboutArea: MockArea<AboutState> = {
     if (event.type === 'dismiss_update_hint') {
       const h = hint(s, ctx);
       if (h) s.dismissed = h.version;
+      return true;
+    }
+    if (event.type === 'install_update') {
+      // wie der Kern: laden und prüfen, dann installiert die Shell (im Mock bleibt es dabei – kein Neustart)
+      if (install(s, ctx)?.state === 'available') {
+        s.install = 'downloading';
+        ctx.later(() => {
+          s.install = 'installing';
+        }, 4);
+      }
       return true;
     }
     if (event.type !== 'check_for_updates') return false;
@@ -152,6 +175,6 @@ export const aboutArea: MockArea<AboutState> = {
       source_url: REPO,
       update: view(s, ctx),
     };
-    return { about, update_hint: hint(s, ctx) };
+    return { about, update_hint: hint(s, ctx), update_install: install(s, ctx) };
   },
 };

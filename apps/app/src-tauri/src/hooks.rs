@@ -111,6 +111,14 @@ impl<R: Runtime> ShellHooks for TauriHooks<R> {
         }
         self.app.opener().reveal_item_in_dir(path).map_err(|e| opener_error_kind(&e))
     }
+
+    fn self_update_target(&self) -> Option<pida_core_api::update::SelfUpdateTarget> {
+        crate::selfupdate::target()
+    }
+
+    fn install_update(&self, package: &Path, version: &str) -> Result<(), String> {
+        crate::selfupdate::install(&self.app, package, version)
+    }
 }
 
 #[cfg(windows)]

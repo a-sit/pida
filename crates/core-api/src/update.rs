@@ -29,6 +29,13 @@
 //!   oder `retry-after` –, sonstiges 403 als Sperre, Serverfehler, ungültige Antwort) →
 //!   Zustand `failed` mit Grund `ng-update-failed-*`; „auf dem neuesten Stand“ nur nach einer erfolgreichen Prüfung.
 //! - **Logs** nennen nur Zustand, Version und Grund (keine Adressen, keine Personendaten).
+//! - **Update in der App** (Nachtrag 34, Windows mit Setup-Programm und macOS): Liegt beim Release ein Update-Paket
+//!   samt Signatur ([`SelfUpdateTarget::package_name`], `…​.sig`), bietet die Oberfläche „Jetzt aktualisieren“ an.
+//!   Erst auf diesen Klick lädt der Kern Paket und Signatur von der Release-Seite (wie die Prüfung über `pida-net`:
+//!   Proxy der Einstellungen, nur `https`, keine Kennungen), prüft die Signatur gegen [`UPDATE_PUBLIC_KEY`]
+//!   (Minisign/Ed25519; ohne gültige Signatur wird nichts gespeichert oder ausgeführt) und übergibt das Paket der
+//!   Shell ([`crate::ShellHooks::install_update`]). Ob sich eine Installation selbst aktualisieren kann, sagt die
+//!   Shell ([`crate::ShellHooks::self_update_target`]); sonst bleibt es beim Hinweis mit Link.
 
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
@@ -43,7 +50,9 @@ use time::format_description::well_known::Rfc3339;
 use pida_backend_api::Platform;
 
 use crate::runtime::{CoreTask, Msg};
-use crate::view::{AboutView, UpdateCheckState, UpdateCheckView, UpdateHintView};
+use crate::view::{
+    AboutView, UpdateCheckState, UpdateCheckView, UpdateHintView, UpdateInstallState, UpdateInstallView,
+};
 
 /// Repository (Quellcode, Release-Seiten).
 pub const REPOSITORY_URL: &str = "https://github.com/a-sit/pida";
@@ -100,6 +109,23 @@ pub const MSG_FAILED_FORBIDDEN: &str = "ng-update-failed-forbidden";
 pub const MSG_FAILED_SERVER: &str = "ng-update-failed-server";
 /// Grund: Antwort nicht lesbar (kein JSON, zu groß, unerwartetes Format).
 pub const MSG_FAILED_INVALID: &str = "ng-update-failed-invalid";
+/// Grund: Die Signatur des Update-Pakets ist ungültig bzw. fehlt – das Paket wird verworfen.
+pub const MSG_INSTALL_SIGNATURE: &str = "ng-update-install-signature";
+/// Grund: Das geprüfte Paket ließ sich nicht installieren (Rechte, Speicherplatz, Installationsart).
+pub const MSG_INSTALL_FAILED: &str = "ng-update-install-failed";
+
+/// Öffentlicher Schlüssel der Update-Pakete (Minisign/Ed25519, Base64 der Schlüsseldatei wie bei `tauri signer`).
+/// Der private Schlüssel liegt nur als Secret der GitHub-Umgebung „release“ und signiert die Pakete im
+/// Release-Workflow; ohne gültige Signatur installiert PIDA nichts.
+pub const UPDATE_PUBLIC_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM1NTI0NEFEMkY2MkU4M0QKUldROTZHSXZyVVJTTlkrVWZKLzNWZTNPajE4eXgzMHVRMks4OWJLVW1nTE13RUx6TEhGZXdYcisK";
+/// Gesamtdauer des Ladens eines Update-Pakets.
+pub const PACKAGE_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+/// Höchstgröße eines Update-Pakets (heute 11–15 MiB).
+pub const MAX_PACKAGE_BYTES: usize = 300 * 1024 * 1024;
+/// Höchstgröße einer Signaturdatei.
+const MAX_SIGNATURE_BYTES: usize = 16 * 1024;
+/// Unterordner des Cache-Ordners für das geladene Paket.
+pub const PACKAGE_DIR: &str = "update";
 
 // ================================================================================================
 // SemVer 2.0
@@ -245,6 +271,66 @@ pub struct Release {
     pub prerelease: bool,
     /// für die Stores freigegeben (Markierungsdateien des Release)
     pub stores: Stores,
+    /// signierte Update-Pakete für das Update in der App (Nachtrag 34)
+    pub packages: Packages,
+}
+
+/// Womit sich eine Installation selbst aktualisiert ([`crate::ShellHooks::self_update_target`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SelfUpdateTarget {
+    /// macOS auf Apple Silicon: `PIDA.app` als `.tar.gz`
+    MacArm64,
+    /// Windows x64, mit dem Setup-Programm (NSIS) installiert: das Setup-Programm selbst
+    WindowsX64,
+}
+
+impl SelfUpdateTarget {
+    /// Dateiname des Pakets beim Release (`PIDA_0.9.6_macos_arm64.app.tar.gz`, `PIDA_0.9.6_windows_x64-setup.exe`);
+    /// die Signatur heißt genauso mit `.sig`.
+    pub fn package_name(self, version: &str) -> String {
+        match self {
+            SelfUpdateTarget::MacArm64 => format!("PIDA_{version}_macos_arm64.app.tar.gz"),
+            SelfUpdateTarget::WindowsX64 => format!("PIDA_{version}_windows_x64-setup.exe"),
+        }
+    }
+}
+
+/// Update-Pakete eines Release: je Ziel Paket **und** Signatur vorhanden.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Packages {
+    /// macOS (Apple Silicon)
+    #[serde(default)]
+    pub mac_arm64: bool,
+    /// Windows x64 (Setup-Programm)
+    #[serde(default)]
+    pub windows_x64: bool,
+}
+
+impl Packages {
+    fn is_empty(&self) -> bool {
+        !self.mac_arm64 && !self.windows_x64
+    }
+
+    /// Paket für dieses Ziel vorhanden?
+    pub fn has(&self, target: SelfUpdateTarget) -> bool {
+        match target {
+            SelfUpdateTarget::MacArm64 => self.mac_arm64,
+            SelfUpdateTarget::WindowsX64 => self.windows_x64,
+        }
+    }
+
+    /// Aus den Dateinamen eines Release (`assets[].name`).
+    fn from_asset_names(version: &str, names: &[&str]) -> Packages {
+        let complete = |target: SelfUpdateTarget| {
+            let package = target.package_name(version);
+            let signature = format!("{package}.sig");
+            names.contains(&package.as_str()) && names.contains(&signature.as_str())
+        };
+        Packages {
+            mac_arm64: complete(SelfUpdateTarget::MacArm64),
+            windows_x64: complete(SelfUpdateTarget::WindowsX64),
+        }
+    }
 }
 
 /// Freigaben eines Release für die Stores ([`STORE_MARK_ANDROID`], [`STORE_MARK_IOS`]).
@@ -293,7 +379,7 @@ pub fn version_from_tag(tag: &str) -> Option<Version> {
 
 /// Antwort der GitHub-API (`GET /repos/{owner}/{repo}/releases`): Entwürfe und Tags ohne `v<semver>` fallen weg,
 /// unbekannte Felder werden ignoriert; aus den Dateinamen (`assets[].name`) kommen die Store-Freigaben
-/// ([`Stores`]). Keine Liste → [`MSG_FAILED_INVALID`].
+/// ([`Stores`]) und die Update-Pakete ([`Packages`]). Keine Liste → [`MSG_FAILED_INVALID`].
 pub fn parse_releases(body: &[u8]) -> Result<Vec<Release>, &'static str> {
     let list: Vec<serde_json::Value> = serde_json::from_slice(body).map_err(|_| MSG_FAILED_INVALID)?;
     Ok(list
@@ -303,8 +389,9 @@ pub fn parse_releases(body: &[u8]) -> Result<Vec<Release>, &'static str> {
             let version = version_from_tag(r.get("tag_name")?.as_str()?)?;
             let prerelease = r.get("prerelease").and_then(serde_json::Value::as_bool).unwrap_or(false);
             let assets = r.get("assets").and_then(serde_json::Value::as_array);
-            let names = assets.into_iter().flatten().filter_map(|a| a.get("name")?.as_str());
-            Some(Release { version, prerelease, stores: Stores::from_asset_names(names) })
+            let names: Vec<&str> = assets.into_iter().flatten().filter_map(|a| a.get("name")?.as_str()).collect();
+            let packages = Packages::from_asset_names(&version.to_string(), &names);
+            Some(Release { version, prerelease, stores: Stores::from_asset_names(names.iter().copied()), packages })
         })
         .collect())
 }
@@ -449,6 +536,97 @@ pub async fn fetch_releases(transport: &dyn UpdateTransport, proxy: ProxyConfig)
 }
 
 // ================================================================================================
+// Update-Paket: laden und prüfen (Nachtrag 34)
+// ================================================================================================
+
+/// Adresse einer Datei eines Release (`…/releases/download/v0.9.6/<Name>`); nur Zeichen aus SemVer und sichere
+/// Dateinamen.
+pub fn package_url(version: &str, name: &str) -> Option<Url> {
+    let safe = |s: &str| {
+        !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'+'))
+    };
+    if !safe(version) || !safe(name) || name.starts_with('.') {
+        return None;
+    }
+    Url::parse(&format!("{REPOSITORY_URL}/releases/download/v{version}/{name}")).ok()
+}
+
+/// Prüft die Signatur eines Pakets: `signature` ist der Inhalt der `.sig`-Datei (Base64 einer Minisign-Signatur,
+/// wie sie `tauri signer sign` schreibt), `public_key` Base64 der Minisign-Schlüsseldatei.
+pub fn verify_package(data: &[u8], signature: &str, public_key: &str) -> bool {
+    use base64::Engine as _;
+    let decode = |s: &str| {
+        let bytes = base64::engine::general_purpose::STANDARD.decode(s.trim()).ok()?;
+        String::from_utf8(bytes).ok()
+    };
+    let (Some(key), Some(sig)) = (decode(public_key), decode(signature)) else { return false };
+    let (Ok(key), Ok(sig)) = (minisign_verify::PublicKey::decode(&key), minisign_verify::Signature::decode(&sig))
+    else {
+        return false;
+    };
+    key.verify(data, &sig, true).is_ok()
+}
+
+async fn fetch_file(transport: &dyn UpdateTransport, config: &NetConfig, url: Url) -> Result<Vec<u8>, &'static str> {
+    let request = Request::get(url).with_header("Accept", "application/octet-stream");
+    let response = match crate::rt::timeout(PACKAGE_TIMEOUT + OVERALL_TIMEOUT, transport.fetch(config, request)).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) => return Err(reason_for_error(&e)),
+        Err(_) => return Err(MSG_FAILED_TIMEOUT),
+    };
+    if response.url.scheme() != "https" {
+        return Err(MSG_FAILED_INVALID);
+    }
+    if response.status != 200 {
+        tracing::info!(status = response.status, "Update-Paket: Server antwortet mit Fehler");
+        return Err(reason_for_response(&response));
+    }
+    Ok(response.body)
+}
+
+/// Lädt Signatur und Paket der Version für `target` und prüft die Signatur gegen `public_key`. `Ok` nur mit gültiger
+/// Signatur; sonst der Grund (`ng-update-failed-*`, [`MSG_INSTALL_SIGNATURE`]).
+pub async fn download_package(
+    transport: &dyn UpdateTransport,
+    proxy: ProxyConfig,
+    target: SelfUpdateTarget,
+    version: &str,
+    public_key: &str,
+) -> Result<Vec<u8>, &'static str> {
+    let name = target.package_name(version);
+    let package_url = package_url(version, &name).ok_or(MSG_FAILED_INVALID)?;
+    let signature_url = package_url_sig(version, &name).ok_or(MSG_FAILED_INVALID)?;
+    let small = NetConfig { max_body: MAX_SIGNATURE_BYTES, ..net_config(proxy.clone()) };
+    let signature = fetch_file(transport, &small, signature_url).await?;
+    let signature = String::from_utf8(signature).map_err(|_| MSG_INSTALL_SIGNATURE)?;
+    let large = NetConfig { request_timeout: Some(PACKAGE_TIMEOUT), max_body: MAX_PACKAGE_BYTES, ..net_config(proxy) };
+    let data = fetch_file(transport, &large, package_url).await?;
+    if !verify_package(&data, &signature, public_key) {
+        tracing::warn!(bytes = data.len(), "Update-Paket: Signatur ungültig – verworfen");
+        return Err(MSG_INSTALL_SIGNATURE);
+    }
+    Ok(data)
+}
+
+fn package_url_sig(version: &str, name: &str) -> Option<Url> {
+    package_url(version, &format!("{name}.sig"))
+}
+
+/// Stand des Updates in der App.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+enum InstallState {
+    /// nichts läuft
+    #[default]
+    Idle,
+    /// Paket der Version wird geladen
+    Downloading { version: String },
+    /// Paket geprüft, die Shell installiert
+    Installing { version: String },
+    /// nicht gelungen
+    Failed { version: String, reason: &'static str },
+}
+
+// ================================================================================================
 // Zwischenspeicher
 // ================================================================================================
 
@@ -461,6 +639,9 @@ struct CachedRelease {
     /// Store-Freigaben (iOS/Android)
     #[serde(default, skip_serializing_if = "Stores::is_empty")]
     stores: Stores,
+    /// Update-Pakete (Windows, macOS)
+    #[serde(default, skip_serializing_if = "Packages::is_empty")]
+    packages: Packages,
 }
 
 /// Inhalt von [`CACHE_FILE`]: letzte erfolgreiche Prüfung samt Versionen und letzter Versuch – keine Kennungen.
@@ -552,6 +733,13 @@ pub(crate) struct UpdateState {
     explicit_result: bool,
     /// zuletzt gesehener Wert des Schalters (Wechsel → `explicit_result` verfällt)
     enabled_seen: Option<bool>,
+    /// Update in der App: Stand und laufender Download (Generation)
+    install: InstallState,
+    install_generation: u64,
+    /// Schlüssel der Update-Pakete ([`UPDATE_PUBLIC_KEY`]; Tests setzen ihren eigenen)
+    public_key: String,
+    /// Ordner für das geladene Paket
+    package_dir: PathBuf,
 }
 
 impl std::fmt::Debug for UpdateState {
@@ -567,7 +755,12 @@ impl std::fmt::Debug for UpdateState {
 
 impl UpdateState {
     /// Zustand beim Start: Version, Transport (`None` = nie prüfen) und Zwischenspeicher aus `cache_dir`.
-    pub(crate) fn new(version: &str, transport: Option<Arc<dyn UpdateTransport>>, cache_dir: &Path) -> UpdateState {
+    pub(crate) fn new(
+        version: &str,
+        transport: Option<Arc<dyn UpdateTransport>>,
+        cache_dir: &Path,
+        public_key: Option<&str>,
+    ) -> UpdateState {
         let current = Version::parse(version.trim());
         if current.is_none() {
             tracing::warn!("Update-Prüfung: Version der App ist keine SemVer-Version – keine Prüfung");
@@ -580,7 +773,12 @@ impl UpdateState {
                 .releases
                 .iter()
                 .filter_map(|r| {
-                    Some(Release { version: version_from_tag(&r.tag)?, prerelease: r.prerelease, stores: r.stores })
+                    Some(Release {
+                        version: version_from_tag(&r.tag)?,
+                        prerelease: r.prerelease,
+                        stores: r.stores,
+                        packages: r.packages,
+                    })
                 })
                 .collect(),
             at,
@@ -597,6 +795,10 @@ impl UpdateState {
             last_success: checked,
             explicit_result: false,
             enabled_seen: None,
+            install: InstallState::Idle,
+            install_generation: 0,
+            public_key: public_key.unwrap_or(UPDATE_PUBLIC_KEY).to_owned(),
+            package_dir: cache_dir.join(PACKAGE_DIR),
         }
     }
 
@@ -725,7 +927,12 @@ impl CoreTask {
                 self.updates.cache.checked_at = Some(stamp);
                 self.updates.cache.releases = releases
                     .iter()
-                    .map(|r| CachedRelease { tag: r.tag(), prerelease: r.prerelease, stores: r.stores })
+                    .map(|r| CachedRelease {
+                        tag: r.tag(),
+                        prerelease: r.prerelease,
+                        stores: r.stores,
+                        packages: r.packages,
+                    })
                     .collect();
                 self.updates.last_success = Some(now);
                 let evaluation = self.updates.current.as_ref().map(|c| evaluate(c, &self.obtainable(&releases)));
@@ -793,6 +1000,111 @@ impl CoreTask {
         save_cache(&file, &self.updates.cache);
     }
 
+    /// Update in der App möglich? Ziel dieser Installation (Shell) und neue Version, für die beim Release ein
+    /// signiertes Paket liegt; nie mit Richtlinie „keine Update-Prüfung“.
+    fn self_update_offer(&self) -> Option<(SelfUpdateTarget, String)> {
+        if !self.updates_supported() || self.update_policy_off() {
+            return None;
+        }
+        let target = self.shared.shell()?.self_update_target()?;
+        let latest = self.available_version()?;
+        let tag = format!("v{latest}");
+        let packages = self.updates.cache.releases.iter().find(|r| r.tag == tag)?.packages;
+        packages.has(target).then_some((target, latest))
+    }
+
+    /// `ViewState::update_install`.
+    pub(crate) fn update_install_view(&self) -> Option<UpdateInstallView> {
+        let view = |version: &str, state, reason: Option<&str>| UpdateInstallView {
+            version: version.to_owned(),
+            state,
+            reason: reason.map(str::to_owned),
+        };
+        match &self.updates.install {
+            InstallState::Downloading { version } => Some(view(version, UpdateInstallState::Downloading, None)),
+            InstallState::Installing { version } => Some(view(version, UpdateInstallState::Installing, None)),
+            InstallState::Failed { version, reason } => Some(view(version, UpdateInstallState::Failed, Some(reason))),
+            InstallState::Idle => {
+                let (_, version) = self.self_update_offer()?;
+                Some(view(&version, UpdateInstallState::Available, None))
+            }
+        }
+    }
+
+    /// `UiEvent::InstallUpdate`: Paket laden, prüfen, installieren. Nur mit Angebot und nicht während eines Downloads
+    /// bzw. einer Installation; nach einem Fehler ein neuer Versuch.
+    pub(crate) fn install_update(&mut self) {
+        if matches!(self.updates.install, InstallState::Downloading { .. } | InstallState::Installing { .. }) {
+            return;
+        }
+        let Some((target, version)) = self.self_update_offer() else {
+            tracing::debug!("Update in der App hier nicht möglich – ignoriert");
+            return;
+        };
+        let Some(transport) = self.updates.transport.clone() else { return };
+        self.updates.install_generation += 1;
+        self.updates.install = InstallState::Downloading { version: version.clone() };
+        let generation = self.updates.install_generation;
+        let proxy = crate::backends::proxy_config(&self.cfg);
+        let key = self.updates.public_key.clone();
+        let shared = self.shared.clone();
+        tracing::info!(version = %version, "Update-Paket wird geladen");
+        crate::rt::spawn(async move {
+            let result = download_package(transport.as_ref(), proxy, target, &version, &key).await;
+            shared.send(Msg::UpdateDownloaded { generation, version, target, result });
+        });
+    }
+
+    /// Ergebnis des Downloads (`Msg::UpdateDownloaded`): geprüftes Paket ablegen und der Shell übergeben.
+    pub(crate) fn on_update_downloaded(
+        &mut self,
+        generation: u64,
+        version: &str,
+        target: SelfUpdateTarget,
+        result: Result<Vec<u8>, &'static str>,
+    ) {
+        if generation != self.updates.install_generation
+            || !matches!(self.updates.install, InstallState::Downloading { .. })
+        {
+            return;
+        }
+        let fail = |reason: &'static str| InstallState::Failed { version: version.to_owned(), reason };
+        let data = match result {
+            Ok(data) => data,
+            Err(reason) => {
+                tracing::warn!(reason, "Update-Paket nicht geladen");
+                self.updates.install = fail(reason);
+                return;
+            }
+        };
+        let Some(shell) = self.shared.shell() else {
+            self.updates.install = fail(MSG_INSTALL_FAILED);
+            return;
+        };
+        // nur das eine, geprüfte Paket im Ordner (ein älteres bzw. abgebrochenes fällt weg)
+        let dir = self.updates.package_dir.clone();
+        let path = dir.join(target.package_name(version));
+        let stored = (|| -> std::io::Result<()> {
+            let _ = pida_fs::remove_dir_all(&dir);
+            pida_fs::create_dir_all(&dir)?;
+            pida_fs::write(&path, &data)
+        })();
+        if let Err(e) = stored {
+            tracing::warn!(kind = ?e.kind(), "Update-Paket nicht gespeichert");
+            self.updates.install = fail(MSG_INSTALL_FAILED);
+            return;
+        }
+        tracing::info!(version, bytes = data.len(), "Update-Paket geprüft – Installation beginnt");
+        match shell.install_update(&path, version) {
+            Ok(()) => self.updates.install = InstallState::Installing { version: version.to_owned() },
+            Err(kind) => {
+                tracing::warn!(kind = %kind, "Update nicht installiert");
+                let _ = pida_fs::remove_dir_all(&dir);
+                self.updates.install = fail(MSG_INSTALL_FAILED);
+            }
+        }
+    }
+
     /// Neue Version nach der letzten erfolgreichen Prüfung (Zwischenspeicher – gilt auch nach einem späteren Fehler).
     fn available_version(&self) -> Option<String> {
         let current = self.updates.current.as_ref()?;
@@ -803,7 +1115,12 @@ impl CoreTask {
             .releases
             .iter()
             .filter_map(|r| {
-                Some(Release { version: version_from_tag(&r.tag)?, prerelease: r.prerelease, stores: r.stores })
+                Some(Release {
+                    version: version_from_tag(&r.tag)?,
+                    prerelease: r.prerelease,
+                    stores: r.stores,
+                    packages: r.packages,
+                })
             })
             .collect();
         match evaluate(current, &self.obtainable(&releases)) {
@@ -865,7 +1182,12 @@ mod tests {
     }
 
     fn rel(tag: &str, prerelease: bool) -> Release {
-        Release { version: version_from_tag(tag).unwrap(), prerelease, stores: Stores::default() }
+        Release {
+            version: version_from_tag(tag).unwrap(),
+            prerelease,
+            stores: Stores::default(),
+            packages: Packages::default(),
+        }
     }
 
     #[test]
@@ -1061,7 +1383,12 @@ mod tests {
         let cache = CacheFile {
             checked_at: Some("2026-10-17T10:00:00+02:00".into()),
             attempted_at: Some("2026-10-17T10:00:00+02:00".into()),
-            releases: vec![CachedRelease { tag: "v0.2.0".into(), prerelease: true, stores: Stores::default() }],
+            releases: vec![CachedRelease {
+                tag: "v0.2.0".into(),
+                prerelease: true,
+                stores: Stores::default(),
+                packages: Packages::default(),
+            }],
             dismissed_version: None,
         };
         save_cache(&path, &cache);

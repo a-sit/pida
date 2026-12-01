@@ -72,6 +72,7 @@ fn view(step: StepView, bar: MainBarView) -> ViewState {
         share_hint: None,
         about: None,
         update_hint: None,
+        update_install: None,
     }
 }
 

@@ -573,6 +573,13 @@ pub struct ViewState {
     #[serde(default)]
     #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub update_hint: Option<UpdateHintView>,
+    /// Update in der App (Windows mit Setup-Programm, macOS; ADR 0004 Nachtrag 34): Für die neue Version liegt ein
+    /// signiertes Update-Paket vor und diese Installation kann sich selbst aktualisieren – dann bietet die
+    /// Oberfläche „Jetzt aktualisieren“ an (`install_update`) und zeigt den Fortschritt. `None`: nur der Hinweis mit
+    /// Link (Linux, portable Version, MSI, iOS/Android, kein Paket, Richtlinie). Additiv, in TypeScript optional.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    pub update_install: Option<UpdateInstallView>,
 }
 
 /// Antwort auf eine Maske (serde-Variante von `FormAnswer`; Passwort wird sofort in `Zeroizing`
@@ -1080,6 +1087,10 @@ pub enum UiEvent {
         /// Sprache
         language: Lang,
     },
+    /// „Jetzt aktualisieren“ ([`ViewState::update_install`]): das signierte Update-Paket der neuen Version laden,
+    /// prüfen und installieren; PIDA startet danach neu. Eine ausdrückliche Aktion – der Kern lädt nie von selbst.
+    /// Ohne Angebot bzw. während eines Downloads ohne Wirkung.
+    InstallUpdate,
     /// Hinweis auf eine neue Version auf der Startseite ([`ViewState::update_hint`]) für diese Version ausblenden
     /// (dauerhaft; eine neuere Version erscheint wieder). Startet **nichts**.
     DismissUpdateHint,
@@ -2287,6 +2298,35 @@ pub struct UpdateHintView {
     pub version: String,
     /// Release-Seite der neuen Version; auf iOS/Android die Seite der App im Store (Play Store bzw. TestFlight)
     pub release_url: String,
+}
+
+/// Update in der App ([`ViewState::update_install`]).
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct UpdateInstallView {
+    /// die neue Version (`0.9.6`)
+    pub version: String,
+    /// Stand
+    pub state: UpdateInstallState,
+    /// bei `failed`: Grund (`ng-update-failed-*` bzw. `ng-update-install-*`)
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    pub reason: Option<String>,
+}
+
+/// Stand des Updates in der App ([`UpdateInstallView::state`]).
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateInstallState {
+    /// Paket vorhanden – „Jetzt aktualisieren“
+    Available,
+    /// Paket wird geladen und geprüft
+    Downloading,
+    /// Paket geprüft, die Installation läuft – PIDA startet gleich neu
+    Installing,
+    /// nicht gelungen (`reason`); der Link auf die Release-Seite bleibt
+    Failed,
 }
 
 /// Zustand der Update-Prüfung ([`UpdateCheckView::state`]).

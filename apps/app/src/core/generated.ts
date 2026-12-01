@@ -1505,7 +1505,14 @@ about?: AboutView | null,
  * (Backlog Nr. 33, Nachtrag 31). Nur, wenn eine neue Version bekannt ist (auch aus dem Zwischenspeicher), die automatische Prüfung an ist und der
  * Hinweis für diese Version nicht ausgeblendet wurde (`dismiss_update_hint`). Additiv, in TypeScript optional.
  */
-update_hint?: UpdateHintView | null, };
+update_hint?: UpdateHintView | null, 
+/**
+ * Update in der App (Windows mit Setup-Programm, macOS; ADR 0004 Nachtrag 34): Für die neue Version liegt ein
+ * signiertes Update-Paket vor und diese Installation kann sich selbst aktualisieren – dann bietet die
+ * Oberfläche „Jetzt aktualisieren“ an (`install_update`) und zeigt den Fortschritt. `None`: nur der Hinweis mit
+ * Link (Linux, portable Version, MSI, iOS/Android, kein Paket, Richtlinie). Additiv, in TypeScript optional.
+ */
+update_install?: UpdateInstallView | null, };
 
 /**
  * Antwort auf eine Maske (serde-Variante von `FormAnswer`; Passwort wird sofort in `Zeroizing`
@@ -1824,7 +1831,7 @@ explicit: boolean, } | { "type": "set_block_language",
 /**
  * Sprache
  */
-language: Lang, } | { "type": "dismiss_update_hint" };
+language: Lang, } | { "type": "install_update" } | { "type": "dismiss_update_hint" };
 
 /**
  * Rechteck in pt (`PAGE_ABS`: Ursprung links unten, y nach oben; ADR 0004 §3.0 Regel 3).
@@ -2971,3 +2978,25 @@ version: string,
  * Release-Seite der neuen Version; auf iOS/Android die Seite der App im Store (Play Store bzw. TestFlight)
  */
 release_url: string, };
+
+/**
+ * Update in der App ([`ViewState::update_install`]).
+ */
+export type UpdateInstallView = { 
+/**
+ * die neue Version (`0.9.6`)
+ */
+version: string, 
+/**
+ * Stand
+ */
+state: UpdateInstallState, 
+/**
+ * bei `failed`: Grund (`ng-update-failed-*` bzw. `ng-update-install-*`)
+ */
+reason?: string | null, };
+
+/**
+ * Stand des Updates in der App ([`UpdateInstallView::state`]).
+ */
+export type UpdateInstallState = "available" | "downloading" | "installing" | "failed";

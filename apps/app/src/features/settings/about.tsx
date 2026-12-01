@@ -13,6 +13,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-aria-components';
 import { useApp } from '../../app/context';
+import { UpdateInstall } from './UpdateInstall';
 import { isMobile, updateStore, type UpdateCheckView } from '../../core/types';
 import { webProfile } from '../../core/web-profile';
 import { Button, Spinner } from '../../ui/controls';
@@ -109,6 +110,8 @@ export function UpdateStatus({ update }: { update: UpdateCheckView }) {
           {t.t(s.action === 'retry' ? 'ng-ui-about-update-retry' : 'ng-ui-about-update-check-now')}
         </Button>
       ) : null}
+      {/* Windows (Setup-Programm) und macOS: „Jetzt aktualisieren“ (Nachtrag 34) */}
+      {update.state === 'available' ? <UpdateInstall /> : null}
     </div>
   );
 }

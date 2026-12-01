@@ -1,8 +1,10 @@
 # Release-Bundles für Windows, Linux und macOS – manuell auslösbar.
 #
 # Baut die optimierten Installer mit PDFium und Drittlizenz-Hinweisen (Plan §9.1; für Windows im Job
-# notices-windows erzeugt) und legt sie als Artefakte ab. Code-Signierung mit Identität, Notarisierung und Updater fehlen noch (Signier-Identitäten
-# beim Auftraggeber, Plan E-13); die Bundles sind zum Testen gedacht. macOS: PIDA.app ist ad hoc signiert
+# notices-windows erzeugt) und legt sie als Artefakte ab. Code-Signierung mit Identität und Notarisierung fehlen noch (Signier-Identitäten
+# beim Auftraggeber, Plan E-13); die Bundles sind zum Testen gedacht. Für das Update in der App (ADR 0004 Nachtrag 34)
+# entsteht unter macOS zusätzlich PIDA.app als .tar.gz; bei einem Tag signiert der Job update-signatures dieses Paket
+# und das Windows-Setup-Programm mit dem Update-Schlüssel (Secrets der Umgebung „release“, nur für Tags v*). macOS: PIDA.app ist ad hoc signiert
 # (versiegelte Ressourcen, `codesign --verify --deep --strict` wird geprüft), aber nicht notarisiert.
 name: Release-Bundles
 
@@ -191,6 +193,19 @@ jobs:
       - name: Codesignatur prüfen (macOS, codesign --verify --deep --strict)
         if: runner.os == 'macOS'
         run: tools/verify-macos-bundle.sh target/release/bundle
+      # Update-Paket für macOS (ADR 0004 Nachtrag 34): PIDA.app als .tar.gz, ohne AppleDouble-Dateien; die entpackte
+      # App muss dieselbe Prüfung bestehen wie beim Installieren des Updates (apps/app/src-tauri/src/selfupdate.rs)
+      - name: Update-Paket (macOS, PIDA.app als .tar.gz)
+        if: runner.os == 'macOS'
+        run: |
+          version="$(node -p "require('./apps/app/src-tauri/tauri.conf.json').version")"
+          out="target/release/bundle/macos/PIDA_${version}_macos_arm64.app.tar.gz"
+          COPYFILE_DISABLE=1 tar -czf "$out" -C target/release/bundle/macos PIDA.app
+          check="$(mktemp -d)"
+          tar -xzf "$out" -C "$check"
+          test -x "$check/PIDA.app/Contents/MacOS/pida"
+          codesign --verify --deep --strict "$check/PIDA.app"
+          ls -l "$out"
       - name: Größe
         run: |
           {
@@ -262,6 +277,78 @@ jobs:
             target/release/bundle/msi/*.msi
             target/release/bundle/portable/*.zip
             target/release/bundle/dmg/*.dmg
+            target/release/bundle/macos/*.app.tar.gz
+          if-no-files-found: error
+
+  # Signaturen der Update-Pakete (ADR 0004 Nachtrag 34): nur bei einem Tag. Der private Schlüssel liegt als Secret der
+  # Umgebung „release“ (nur für Tags v* freigegeben) und ist nur in diesem Job sichtbar – hier wird nichts gebaut und
+  # kein fremder Code außer der gepinnten Tauri-CLI ausgeführt. Signiert werden genau die Dateien aus dem Job bundle;
+  # die Signaturen tragen schon die Namen der Release-Dateien. Vor dem Hochladen prüft der Kern sie gegen den
+  # öffentlichen Schlüssel im Quelltext (crates/core-api/src/update.rs) – ein falscher Schlüssel fiele hier auf,
+  # nicht erst bei den Nutzerinnen und Nutzern.
+  update-signatures:
+    name: Update-Pakete signieren
+    needs: bundle
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust-Toolchain
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/app/package-lock.json
+      - name: npm ci (Tauri-CLI)
+        working-directory: apps/app
+        run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: pida-release-macos-latest
+          path: target/update/macos
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: pida-release-windows-latest
+          path: target/update/windows
+      - name: Pakete unter den Namen der Release-Dateien
+        run: |
+          version="$(node -p "require('./apps/app/src-tauri/tauri.conf.json').version")"
+          out=target/update/out
+          mkdir -p "$out"
+          mac="$(find target/update/macos -name '*.app.tar.gz' | head -n 1)"
+          win="$(find target/update/windows -name '*-setup.exe' | head -n 1)"
+          test -n "$mac" && test -n "$win"
+          cp "$mac" "$out/PIDA_${version}_macos_arm64.app.tar.gz"
+          cp "$win" "$out/PIDA_${version}_windows_x64-setup.exe"
+          ls -l "$out"
+      - name: Signieren (Minisign über die Tauri-CLI)
+        working-directory: apps/app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          test -n "$TAURI_SIGNING_PRIVATE_KEY"
+          for file in ../../target/update/out/PIDA_*; do
+            npx tauri signer sign "$file" >/dev/null
+            test -s "$file.sig"
+          done
+      - name: Signaturen gegen den öffentlichen Schlüssel im Quelltext prüfen
+        run: |
+          for file in target/update/out/*.tar.gz target/update/out/*.exe; do
+            PIDA_VERIFY_PACKAGE="$PWD/$file" PIDA_VERIFY_SIGNATURE="$PWD/$file.sig" \
+              cargo test --locked -p pida-core-api --test update_install release_package_signature -- --exact --nocapture
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pida-update-signatures
+          path: target/update/out/*.sig
           if-no-files-found: error
 
   # Web-Variante (Konzept Webdienst): Server samt Oberfläche als Linux-Pakete – .deb (Debian/Ubuntu), .rpm

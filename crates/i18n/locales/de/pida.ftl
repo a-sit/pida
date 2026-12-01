@@ -819,6 +819,16 @@ ng-update-failed-server = GitHub meldet einen Fehler
 ng-update-failed-invalid = unerwartete Antwort von GitHub
 ng-ui-about-logo = PIDA-Symbol
 ng-ui-about-version-date = Version { $version } · { $date }
+## Update in der App (ADR 0004 Nachtrag 34): Gründe des Kerns nach „Update nicht möglich: “ (klein, ohne Punkt)
+ng-update-install-signature = die Signatur des Update-Pakets ist ungültig – es wurde verworfen
+ng-update-install-failed = die Installation ist hier nicht möglich (Rechte oder Speicherplatz); bitte von der Release-Seite installieren
+ng-ui-update-install-now = Jetzt aktualisieren
+ng-ui-update-install-retry = Erneut versuchen
+ng-ui-update-install-note = PIDA lädt das Update von GitHub, prüft seine Signatur und startet danach neu.
+ng-ui-update-install-note-open = Offene Dokumente werden dabei geschlossen.
+ng-ui-update-install-downloading = Version { $version } wird geladen und geprüft …
+ng-ui-update-install-installing = Version { $version } wird installiert – PIDA startet gleich neu.
+ng-ui-update-install-failed = Update nicht möglich: { $reason }
 ng-ui-about-update-region = Updates
 ng-ui-about-update-unchecked = Noch nicht nach Updates gesucht
 ng-ui-about-update-disabled = Automatische Prüfung ist ausgeschaltet
@@ -849,7 +859,7 @@ ng-ui-about-not-official = PIDA ist ein Open-Source-Projekt von A-SIT und kein o
 ng-ui-about-based-on = Basiert auf PDF-Over von A-SIT.
 ng-ui-about-copyright = Urheberrecht © { $year } A-SIT · Lizenz EUPL-1.2
 ng-ui-about-publisher = A-SIT – Zentrum für sichere Informationstechnologie – Austria
-ng-ui-privacy-update-check = Die Update-Prüfung fragt bei GitHub (api.github.com) nach der neuesten Version. Dabei sieht GitHub die IP-Adresse dieses Geräts; Kennungen werden nicht übertragen. Abschalten lässt sie sich unter Erweitert › „Automatisch nach Updates suchen“.
+ng-ui-privacy-update-check = Die Update-Prüfung fragt bei GitHub (api.github.com) nach der neuesten Version. Dabei sieht GitHub die IP-Adresse dieses Geräts; Kennungen werden nicht übertragen. Heruntergeladen wird ein Update nur, wenn Sie „Jetzt aktualisieren“ wählen (Windows, macOS) – von GitHub, mit geprüfter Signatur. Abschalten lässt sich die Prüfung unter Erweitert › „Automatisch nach Updates suchen“.
 ng-ui-privacy-update-check-mobile = Die Update-Prüfung fragt bei GitHub (api.github.com) nach, ob eine neue Version im Store bereitsteht. Dabei sieht GitHub die IP-Adresse dieses Geräts; Kennungen werden nicht übertragen. Abschalten lässt sie sich unter Erweitert › „Automatisch nach Updates suchen“.
 
 

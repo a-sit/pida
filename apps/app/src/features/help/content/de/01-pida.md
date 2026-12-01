@@ -82,7 +82,9 @@ freie Software unter der EUPL-1.2 und ein Open-Source-Projekt von A-SIT, kein of
 - Einstellungen, „Zuletzt signiert“ und Protokolle bleiben auf dem Gerät. Protokolle enthalten keine Passwörter,
   TANs oder Dokumentinhalte.
 - **Update-Prüfung:** höchstens einmal am Tag fragt PIDA bei GitHub nach der neuesten Version; abschaltbar
-  unter Einstellungen › Erweitert. Auf iOS und Android meldet PIDA eine neue Version, sobald sie im Store bereitsteht.
+  unter Einstellungen › Erweitert. Unter Windows (mit dem Setup-Programm installiert) und macOS können Sie eine neue
+  Version mit „Jetzt aktualisieren“ direkt einspielen: PIDA lädt sie erst auf diesen Klick, prüft ihre Signatur und
+  startet neu. Auf iOS und Android meldet PIDA eine neue Version, sobald sie im Store bereitsteht.
 - **Browser-Variante:** Dokumente und Einstellungen werden nicht gespeichert und sind nach dem Schließen der Seite weg.
   Für ID Austria zeigt PIDA die echte A-Trust-Seite in einem Fenster über der App; Zugangsdaten gibt man direkt bei
   A-Trust ein. Das Dokument läuft dabei – nur im Speicher – über den PIDA-Server.
@@ -96,7 +98,8 @@ freie Software unter der EUPL-1.2 und ein Open-Source-Projekt von A-SIT, kein of
   „Öffnen“; ab macOS 15 Systemeinstellungen › Datenschutz & Sicherheit › „Dennoch öffnen“.
 - **Linux:** `.deb` (Debian, Ubuntu), `.rpm` (Fedora, RHEL) oder AppImage.
 - **Android:** `.apk` herunterladen, Installation aus unbekannten Quellen erlauben.
-- Eine iOS-Version ist nicht Teil der Releases. Die Pakete aktualisieren sich nicht selbst.
+- Eine iOS-Version ist nicht Teil der Releases. Die portable Windows-Version, das MSI-Paket und die Linux-Pakete
+  aktualisieren sich nicht selbst; PIDA zeigt dort den Link zur neuen Version.
 
 ## Kommandozeile pida-cli
 
