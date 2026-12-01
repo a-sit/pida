@@ -1785,6 +1785,11 @@ export class MockCore implements Bridge {
     for (const cb of this.listeners) cb(view);
   }
 
+  /** Verzögerung der simulierten Abläufe nachträglich ändern (Tests: ein Schritt soll sichtbar lange dauern). */
+  setDelay(ms: number): void {
+    this.opts.delayMs = ms;
+  }
+
   private later(fn: () => void, factor = 1): void {
     const t = setTimeout(
       () => {
