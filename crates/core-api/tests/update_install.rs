@@ -18,9 +18,12 @@ use pida_core_api::update::{
 };
 use pida_core_api::{Core, CoreConfig, CoreOptions, ShellHooks, UiEvent, UpdateInstallState, ViewState};
 
-/// Testschlüssel (öffentlich) und Signatur von [`PACKAGE`] – erzeugt mit `tauri signer generate` / `sign`.
+/// Testschlüssel (öffentlich) und Signatur von [`PACKAGE`] als Datei [`MAC`] – erzeugt mit `tauri signer generate` /
+/// `sign`; der mitsignierte Vermerk nennt den Dateinamen.
 const TEST_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY5MzFFREUwOTY4Q0YyMDQKUldRRThveVc0TzB4YVNqdlBvSXRlRHlRaWQwQzhXN0hLd1RZVHVic01WU0sva1RJRVpYeXNyMkoK";
-const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRRThveVc0TzB4YVEyV0NxNmVvYUdwaFYyQ2tlRmI4NDJUZVZQeWJDekxWTTgrdjRvNjhEOGdPb1JIelYxNFZURXhuYys4b2RaT1FHM1Jja3o2VFN2b2Z0ZHFWNWxtL0FNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDY3OTQ3CWZpbGU6cGFrZXQuYmluCmdKbWI2Ym1veVFTVjczSkFYdHhUUVJJK0c1cFkxZlNxMVBLYmowL0lQWDhFS2wyakdRT0VUdDRwcmxJeTI4MGNrNDErRjhjZWJaTHJxYWxKTjdvaUNnPT0K";
+const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRRThveVc0TzB4YVVzVldWSjVSSElNNTkveGdWWHA3QStaM0FTMVg5OWJRNUdvV2ZLbUhIMTNVbXRhMXF4VkRnR29zd3Bpbysyc2ppSGU4U3M2NXYwcjBuS1Q2MktEWXdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTAzNjYxCWZpbGU6UElEQV8wLjMuMF9tYWNvc19hcm02NC5hcHAudGFyLmd6CkgzNTNvUUdJN3FWYnJjRHNTUHphZ2llSU9IRmtkWGtCcDN5ZHVzVGpEeTJ6SUtwenRod2ZTWi8vUmgvUzQzMnZMVkhCR252WnFpdmN1U0lSWVEvWUJRPT0K";
+/// Dieselben Bytes mit demselben Schlüssel signiert, aber unter dem Namen `paket.bin`.
+const SIGNATURE_OTHER_NAME: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRRThveVc0TzB4YVEyV0NxNmVvYUdwaFYyQ2tlRmI4NDJUZVZQeWJDekxWTTgrdjRvNjhEOGdPb1JIelYxNFZURXhuYys4b2RaT1FHM1Jja3o2VFN2b2Z0ZHFWNWxtL0FNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDY3OTQ3CWZpbGU6cGFrZXQuYmluCmdKbWI2Ym1veVFTVjczSkFYdHhUUVJJK0c1cFkxZlNxMVBLYmowL0lQWDhFS2wyakdRT0VUdDRwcmxJeTI4MGNrNDErRjhjZWJaTHJxYWxKTjdvaUNnPT0K";
 const PACKAGE: &[u8] = b"PIDA Update-Testpaket 0.3.0\n";
 
 const MAC: &str = "PIDA_0.3.0_macos_arm64.app.tar.gz";
@@ -134,13 +137,20 @@ fn mac_shell() -> Arc<FakeShell> {
 }
 
 #[test]
-fn signature_of_the_test_package_verifies_only_unchanged_and_with_its_key() {
-    assert!(update::verify_package(PACKAGE, SIGNATURE, TEST_KEY));
-    assert!(!update::verify_package(b"PIDA Update-Testpaket 0.3.1\n", SIGNATURE, TEST_KEY), "veränderter Inhalt");
-    assert!(!update::verify_package(PACKAGE, SIGNATURE, update::UPDATE_PUBLIC_KEY), "anderer Schlüssel");
-    assert!(!update::verify_package(PACKAGE, "", TEST_KEY));
-    assert!(!update::verify_package(PACKAGE, "kein base64 !", TEST_KEY));
-    assert!(!update::verify_package(PACKAGE, SIGNATURE, ""));
+fn signature_of_the_test_package_verifies_only_unchanged_with_its_key_and_under_its_name() {
+    assert!(update::verify_package(PACKAGE, SIGNATURE, TEST_KEY, MAC));
+    assert!(!update::verify_package(b"PIDA Update-Testpaket 0.3.1\n", SIGNATURE, TEST_KEY, MAC), "veränderter Inhalt");
+    assert!(!update::verify_package(PACKAGE, SIGNATURE, update::UPDATE_PUBLIC_KEY, MAC), "anderer Schlüssel");
+    assert!(!update::verify_package(PACKAGE, "", TEST_KEY, MAC));
+    assert!(!update::verify_package(PACKAGE, "kein base64 !", TEST_KEY, MAC));
+    assert!(!update::verify_package(PACKAGE, SIGNATURE, "", MAC));
+    // kein Zurückstufen: dieselbe, gültig signierte Datei unter dem Namen einer anderen Version bzw. Plattform
+    assert!(!update::verify_package(PACKAGE, SIGNATURE, TEST_KEY, "PIDA_0.4.0_macos_arm64.app.tar.gz"));
+    assert!(!update::verify_package(PACKAGE, SIGNATURE, TEST_KEY, WIN));
+    assert!(!update::verify_package(PACKAGE, SIGNATURE, TEST_KEY, ""));
+    // gültig signiert, aber für einen anderen Namen
+    assert!(update::verify_package(PACKAGE, SIGNATURE_OTHER_NAME, TEST_KEY, "paket.bin"));
+    assert!(!update::verify_package(PACKAGE, SIGNATURE_OTHER_NAME, TEST_KEY, MAC));
 }
 
 #[test]
@@ -160,11 +170,12 @@ fn release_package_signature() {
     else {
         return;
     };
-    let data = std::fs::read(package).expect("Paket lesen");
+    let name = std::path::Path::new(&package).file_name().and_then(|n| n.to_str()).expect("Dateiname").to_owned();
+    let data = std::fs::read(&package).expect("Paket lesen");
     let signature = std::fs::read_to_string(signature).expect("Signatur lesen");
     assert!(
-        update::verify_package(&data, &signature, update::UPDATE_PUBLIC_KEY),
-        "Signatur passt nicht zum öffentlichen Schlüssel in update.rs"
+        update::verify_package(&data, &signature, update::UPDATE_PUBLIC_KEY, &name),
+        "Signatur passt nicht zum öffentlichen Schlüssel in update.rs bzw. nicht zum Dateinamen {name}"
     );
     println!("Signatur gültig ({} Bytes)", data.len());
 }
@@ -292,25 +303,52 @@ async fn missing_file_and_failed_installation_report_a_reason_and_allow_a_retry(
     assert!(!fx.paths.cache_dir.join(update::PACKAGE_DIR).exists());
 }
 
+/// Zwischenspeicher wie nach einer früheren Prüfung: 0.3.0 mit Paket für macOS.
+fn seed_cache(fx: &Fixture) {
+    use time::format_description::well_known::Rfc3339;
+    let now = time::OffsetDateTime::now_utc().format(&Rfc3339).unwrap();
+    std::fs::create_dir_all(&fx.paths.cache_dir).unwrap();
+    let json = serde_json::json!({
+        "checked_at": now,
+        "attempted_at": now,
+        "releases": [{ "tag": "v0.3.0", "prerelease": true, "packages": { "mac_arm64": true } }],
+    });
+    std::fs::write(fx.paths.cache_dir.join(update::CACHE_FILE), json.to_string()).unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn policy_without_update_check_offers_nothing() {
-    let fx = fixture();
-    let body = releases(&[MAC, &format!("{MAC}.sig")]);
-    let gh = FakeGitHub::new(&[(RELEASES_API, body.as_bytes())]);
-    let shell = mac_shell();
-    let config =
-        CoreConfig { platform: Platform::MacOs, app_version: "0.2.0".into(), ..fx.config(Overlay::default(), false) };
-    let options = CoreOptions {
+async fn policy_without_update_check_offers_nothing_even_with_a_known_package() {
+    let options = |gh: &Arc<FakeGitHub>, shell: &Arc<FakeShell>, policy_off: bool| CoreOptions {
         update_transport: Some(gh.clone() as Arc<dyn UpdateTransport>),
         update_public_key: Some(TEST_KEY.to_owned()),
         shell: Some(shell.clone() as Arc<dyn ShellHooks>),
-        policy: Some(pida_config::Policy { update_check: Some(false), ..pida_config::Policy::default() }),
+        policy: policy_off.then(|| pida_config::Policy { update_check: Some(false), ..pida_config::Policy::default() }),
         ..CoreOptions::isolated()
     };
-    let core = Core::new_with(config, options).expect("Kern startet");
+    let config = |fx: &Fixture| CoreConfig {
+        platform: Platform::MacOs,
+        app_version: "0.2.0".into(),
+        ..fx.config(Overlay::default(), false)
+    };
+
+    // Gegenprobe: derselbe Zwischenspeicher ohne Richtlinie bietet das Update an (ohne neue Prüfung)
+    let fx = fixture();
+    seed_cache(&fx);
+    let gh = FakeGitHub::new(&[]);
+    let shell = mac_shell();
+    let core = Core::new_with(config(&fx), options(&gh, &shell, false)).expect("Kern startet");
+    wait_install(&core, UpdateInstallState::Available).await;
+    drop(core);
+
+    let fx = fixture();
+    seed_cache(&fx);
+    let gh = FakeGitHub::new(&[]);
+    let shell = mac_shell();
+    let core = Core::new_with(config(&fx), options(&gh, &shell, true)).expect("Kern startet");
     tokio::time::sleep(std::time::Duration::from_millis(400)).await;
     core.dispatch(UiEvent::InstallUpdate);
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert!(core.view().update_install.is_none());
     assert!(gh.urls().is_empty(), "mit Richtlinie keine Anfrage");
+    assert!(shell.installed.lock().unwrap().is_empty());
 }

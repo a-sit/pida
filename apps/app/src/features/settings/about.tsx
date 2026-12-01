@@ -111,7 +111,8 @@ export function UpdateStatus({ update }: { update: UpdateCheckView }) {
         </Button>
       ) : null}
       {/* Windows (Setup-Programm) und macOS: „Jetzt aktualisieren“ (Nachtrag 34) */}
-      {update.state === 'available' ? <UpdateInstall /> : null}
+      {/* auch während einer erneuten Prüfung: ein laufender Download bzw. sein Fehler bleibt sichtbar */}
+      {update.state === 'available' || (view.update_install && view.update_install.state !== 'available') ? <UpdateInstall /> : null}
     </div>
   );
 }

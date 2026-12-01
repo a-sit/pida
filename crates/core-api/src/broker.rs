@@ -72,7 +72,7 @@ pub trait ShellHooks: Send + Sync {
     }
     /// Installiert das geladene und geprüfte Update-Paket und startet PIDA neu (Windows: Setup-Programm im
     /// Hintergrund; macOS: `PIDA.app` ersetzen). `Ok` = die Installation läuft, die App beendet sich gleich;
-    /// `Err` = nichts verändert (Angabe ohne Pfade). Standard: nicht unterstützt.
+    /// `Err` = die bisherige App läuft weiter (Angabe ohne Pfade). Standard: nicht unterstützt.
     fn install_update(&self, package: &std::path::Path, version: &str) -> Result<(), String> {
         let _ = (package, version);
         Err("unsupported".into())

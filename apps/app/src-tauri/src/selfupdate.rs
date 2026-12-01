@@ -5,9 +5,10 @@
 //!   `/Applications`). Nicht aus dem Disk-Image, nicht aus der App-Translocation (Start direkt aus „Downloads“
 //!   vor dem ersten Verschieben) und nicht aus einem Entwicklungs-Build. Das Paket ist `PIDA.app` als `.tar.gz`:
 //!   neben der App entpacken, Codesignatur prüfen (`codesign --verify --deep --strict`), alte App beiseite, neue an
-//!   ihre Stelle, Neustart. Scheitert ein Schritt, bleibt bzw. kommt die alte App zurück.
+//!   ihre Stelle, Neustart. Scheitert ein Schritt, bleibt bzw. kommt die alte App zurück; ließe sie sich nicht
+//!   zurücktauschen, bleibt sie im Arbeitsordner `.PIDA-Update-<pid>` neben der App liegen (nie gelöscht).
 //! - **Windows (x64):** nur die mit dem Setup-Programm (NSIS) installierte App – erkennbar an `uninstall.exe` neben
-//!   `pida.exe`; nicht die portable Version (Ordner `PIDA-Daten`) und nicht MSI (dort aktualisiert Windows Installer
+//!   `pida.exe` – und nur, wenn die Nutzerin in den Installationsordner schreiben darf; nicht die portable Version (Ordner `PIDA-Daten`) und nicht MSI (dort aktualisiert Windows Installer
 //!   bzw. die Softwareverteilung). Das Paket ist das Setup-Programm selbst: im Hintergrund starten (`/P` passiv,
 //!   `/R` danach neu starten, `/UPDATE`), PIDA beendet sich.
 //! - **Sonst** (Linux, andere Architekturen): kein Update in der App, es bleibt beim Hinweis mit Link.
@@ -89,6 +90,23 @@ mod platform {
         (writable(parent) && writable(&app)).then_some(SelfUpdateTarget::MacArm64)
     }
 
+    /// Kennzeichen eines Fehlers, nach dem die alte App nur noch im Arbeitsordner liegt.
+    const STRANDED: &str = "alte-app-im-arbeitsordner:";
+
+    /// Arbeitsordner früherer, abgebrochener Läufe neben der App entfernen – außer es liegt noch eine alte App
+    /// darin (dann ging ein Zurücktauschen schief; die Kopie bleibt für die Nutzerin erhalten).
+    fn sweep(parent: &Path) {
+        let Ok(entries) = std::fs::read_dir(parent) else { return };
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with(WORK_PREFIX) && !entry.path().join("alt.app").exists() {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+
+    const WORK_PREFIX: &str = ".PIDA-Update-";
+
     fn run(program: &str, args: &[&std::ffi::OsStr]) -> Result<(), String> {
         let status = Command::new(program).args(args).status().map_err(|e| format!("{program}-{:?}", e.kind()))?;
         if status.success() { Ok(()) } else { Err(format!("{program}-status")) }
@@ -99,7 +117,8 @@ mod platform {
         let parent = current.parent().ok_or("kein-ordner")?;
         let name = current.file_name().ok_or("kein-name")?;
         // Arbeitsordner neben der App: dasselbe Laufwerk, das Umbenennen ist ein Schritt
-        let work = parent.join(format!(".PIDA-Update-{}", std::process::id()));
+        sweep(parent);
+        let work = parent.join(format!("{WORK_PREFIX}{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&work);
         std::fs::create_dir(&work).map_err(|e| format!("arbeitsordner-{:?}", e.kind()))?;
         let result = (|| -> Result<(), String> {
@@ -113,14 +132,19 @@ mod platform {
             let old = work.join("alt.app");
             std::fs::rename(&current, &old).map_err(|e| format!("beiseite-{:?}", e.kind()))?;
             if let Err(e) = std::fs::rename(&new, parent.join(name)) {
-                // zurück zur alten App
-                let _ = std::fs::rename(&old, &current);
-                return Err(format!("ersetzen-{:?}", e.kind()));
+                // zurück zur alten App; gelingt auch das nicht, liegt sie weiter im Arbeitsordner – der bleibt dann
+                // stehen (nie die einzige Kopie löschen)
+                return match std::fs::rename(&old, &current) {
+                    Ok(()) => Err(format!("ersetzen-{:?}", e.kind())),
+                    Err(back) => Err(format!("{STRANDED}ersetzen-{:?}-zurueck-{:?}", e.kind(), back.kind())),
+                };
             }
             Ok(())
         })();
         if let Err(e) = result {
-            let _ = std::fs::remove_dir_all(&work);
+            if !e.starts_with(STRANDED) {
+                let _ = std::fs::remove_dir_all(&work);
+            }
             return Err(e);
         }
         // Arbeitsordner (mit der alten App) erst nach dem Beenden entfernen; dann neu starten
@@ -147,8 +171,18 @@ mod platform {
             return None;
         }
         let exe = std::env::current_exe().ok()?;
+        let dir = exe.parent()?;
         // das Setup-Programm (NSIS) legt sein Deinstallationsprogramm neben pida.exe; MSI nicht
-        exe.parent()?.join("uninstall.exe").is_file().then_some(SelfUpdateTarget::WindowsX64)
+        if !dir.join("uninstall.exe").is_file() {
+            return None;
+        }
+        // Das Setup läuft ohne erhöhte Rechte (Installation für den aktuellen Benutzer): In einen Ordner, in den
+        // diese Benutzerin nicht schreiben darf (etwa mit /D= unter „Programme“ installiert), käme es nicht durch –
+        // PIDA wäre dann beendet, ohne dass etwas geschieht. Dort bleibt es beim Hinweis mit Link.
+        let probe = dir.join(format!(".pida-update-probe-{}", std::process::id()));
+        let writable = std::fs::write(&probe, b"").is_ok();
+        let _ = std::fs::remove_file(&probe);
+        writable.then_some(SelfUpdateTarget::WindowsX64)
     }
 
     pub fn install<R: Runtime>(app: &AppHandle<R>, package: &Path) -> Result<(), String> {

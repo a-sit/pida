@@ -388,12 +388,13 @@ Noch kein Release-Workflow; die Bausteine stehen fest:
    (PDFium-dylib mitsigniert), Linux-Repo-Schlüssel offline; Mobile über die Stores.
 6. **Updates** (Plan §9.4, ADR 0004 Nachtrag 34): Update in der App unter Windows (Setup-Programm) und macOS –
    eigener Lader über `pida-net` mit Minisign/Ed25519-Signatur, ohne Manifest: Die App erkennt ein Update-Paket an
-   den Dateien des Release. Bei einem Tag `v*` signiert der Job `update-signatures` (`release-bundles.yml`) das
+   den Dateien des Release. Bei einem Tag `v*` signiert der Job `update-signatures` (`release-bundles.yml`, danach prüft `update-verify`) das
    macOS-Paket (`PIDA.app` als `.tar.gz`) und das Windows-Setup-Programm; der private Schlüssel liegt nur als Secret
-   der GitHub-Umgebung „release“ (Sicherung beim Auftraggeber). Zum Release gehören deshalb vier weitere Dateien:
-   `PIDA_<v>_macos_arm64.app.tar.gz`, `PIDA_<v>_windows_x64-setup.exe.sig`,
-   `PIDA_<v>_macos_arm64.app.tar.gz.sig` (Artefakt `pida-update-signatures`) – das Setup-Programm selbst ist ohnehin
-   dabei. Fehlt eine davon, bietet die App nur den Link an. Die Signaturen gelten für genau die Dateien aus dem Job
+   der GitHub-Umgebung „release“ (Sicherung beim Auftraggeber). Zum Release gehören deshalb drei weitere Dateien:
+   `PIDA_<v>_macos_arm64.app.tar.gz`, `PIDA_<v>_macos_arm64.app.tar.gz.sig` und
+   `PIDA_<v>_windows_x64-setup.exe.sig`. Das Artefakt `pida-update-packages` enthält beide Pakete unter ihren
+   Release-Namen samt Signaturen – genau diese Dateien hochladen. Die Signatur nennt den Dateinamen (mitsigniert):
+   Ein umbenanntes Paket nimmt die App nicht an. Fehlt eine davon, bietet die App nur den Link an. Die Signaturen gelten für genau die Dateien aus dem Job
    `bundle`: nach dem Signieren nicht neu bauen oder verändern, nur umbenennen. Linux über Paketquellen/Flathub.
 7. **Abnahme**: Größen-Gate ≤ 25 MB je Desktop-Installer (Plan §9.1), Smoke-Test je Paket.
 8. **Herausgeber und Urheberrecht** (ADR 0004 Nachtrag 21): `bundle.publisher = "A-SIT"`, `bundle.copyright =
