@@ -19,6 +19,7 @@ import type { AccessibilitySettings, AnnounceDetail, DocumentView, KeyboardStep,
 import { Button, RadioCards, Segmented, SwitchField, TextInput } from '../../ui/controls';
 import { IconChevronRight, IconGrip, IconQr, IconRefresh, IconSettings, IconSliders, IconTarget, IconWand } from '../../ui/Icons';
 import { accessibilityOf, formatMm, parseMm, PT_PER_MM } from '../accessibility';
+import { useOverlapOptions } from './overlap';
 import { announceText, blockTotal, displayPages, isAutoPlaced, offeredField, zoneText } from './placement';
 
 type Method = 'manual' | 'auto' | 'placeholder' | 'coords' | 'free';
@@ -70,6 +71,7 @@ interface MethodOption {
 
 function PanelBody({ doc, editable, a, focusOnStart }: { doc: DocumentView; editable: boolean; a: AccessibilitySettings; focusOnStart: boolean }) {
   const { t, view, dispatch, openSettings } = useApp();
+  const overlapOptions = useOverlapOptions(doc);
   const [method, setMethod] = useState<Method>(() => initialMethod(doc));
   const ref = useRef<HTMLDivElement>(null);
   const groupId = useId();
@@ -214,7 +216,7 @@ function PanelBody({ doc, editable, a, focusOnStart }: { doc: DocumentView; edit
 
       <div className="insp-pos-current" data-testid="placement-current">
         <p className="insp-pos-current-label">{t.t('ng-ui-insp-pos-current')}</p>
-        <p>{announceText(t, doc, [], 'detailed')}</p>
+        <p>{announceText(t, doc, [], 'detailed', overlapOptions)}</p>
       </div>
 
       {a.mode ? (

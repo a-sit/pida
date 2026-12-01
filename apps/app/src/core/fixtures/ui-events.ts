@@ -23,6 +23,7 @@ const settings: Settings = {
     note: { mode: 'custom', text: 'Eigener Hinweis' },
     pdfa_force: true,
     auto_position: false,
+    warn_overlap: false,
     emblem: '/Users/demo/logo.png',
     logo_only_size_mm: 30.5,
     cms_profile: 'pades_bb',

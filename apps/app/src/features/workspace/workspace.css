@@ -848,6 +848,8 @@
   }
   .inspector-footer {
     display: flex;
+    /* zweite Zeile für den Verweis auf den Stapel (unten) */
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--sp-2);
     padding: var(--sp-2) var(--gutter) calc(var(--sp-3) + env(safe-area-inset-bottom));
@@ -885,6 +887,14 @@
   /* schmal: „Zurück zum Stapel“ steht als Pfeil in der Kopfzeile (Platz für Konto-Chip und „Signieren“) */
   .inspector-footer .insp-back {
     display: none;
+  }
+  /* der Verweis „Alle n Dokumente im Stapel“ bleibt auch schmal sichtbar, als eigene Zeile unter „Signieren“: Der
+     Zähler der Kopfzeile allein sagt nicht, dass dort der ganze Stapel signiert wird */
+  .inspector-footer .insp-back.insp-stack {
+    display: inline-flex;
+    flex: 1 0 100%;
+    justify-content: center;
+    min-height: 44px;
   }
 }
 

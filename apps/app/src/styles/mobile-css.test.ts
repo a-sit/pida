@@ -153,6 +153,17 @@ describe('Mobile-Stile', () => {
     expect(css.indexOf(sel)).toBeGreaterThan(css.indexOf('\n.step-actions {'));
   });
 
+  it('schmal: der Verweis „Alle n Dokumente im Stapel“ bleibt unter „Signieren“ sichtbar, „Zurück zum Stapel“ nicht', () => {
+    const ws = read('features/workspace/workspace.css');
+    expect(ruleInMedia(ws, '(max-width: 760px)', '.inspector-footer .insp-back')).toMatch(/display:\s*none/);
+    const stack = ruleInMedia(ws, '(max-width: 760px)', '.inspector-footer .insp-back.insp-stack');
+    expect(stack).toMatch(/display:\s*inline-flex/);
+    // eigene Zeile über die ganze Breite, Tippfläche 44 px
+    expect(stack).toMatch(/flex:\s*1 0 100%/);
+    expect(stack).toMatch(/min-height:\s*44px/);
+    expect(ruleInMedia(ws, '(max-width: 760px)', '.inspector-footer')).toMatch(/flex-wrap:\s*wrap/);
+  });
+
   it('große Schrift: Stapelkarte nicht breiter als die Karte, Zoomwert ohne Umbruch', () => {
     expect(read('features/signing/signing.css')).toMatch(/\.sc-batch-foot \.details \{[^}]*min-width: min\(12rem, 100%\);/);
     expect(read('features/signing/signing.css')).not.toMatch(/min-width: 12rem;/);

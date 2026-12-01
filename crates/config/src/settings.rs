@@ -219,6 +219,10 @@ pub struct SignatureSettings {
     pub pdfa_force: bool,
     /// Automatische Positionierung (`SIGNATURE_POSITION=auto`).
     pub auto_position: bool,
+    /// Vor überdecktem Inhalt warnen: Die Oberfläche weist darauf hin, wenn der Signaturblock Text oder
+    /// Bilder der Seite verdeckt (ADR 0004 Nachtrag 35). Fehlt der Schlüssel (Bestandsdatei), gilt `true`;
+    /// die Überdeckung eines anderen Signaturblocks bzw. eines Formularfelds wird immer gemeldet.
+    pub warn_overlap: bool,
     /// Bildmarke (`EMBLEM`).
     pub emblem: Option<PathBuf>,
     /// Logo-Größe für `BASE_LOGO` in mm (`LOGO_ONLY_SIZE`, Default 23).
@@ -235,6 +239,7 @@ impl Default for SignatureSettings {
             note: NoteSetting::Default,
             pdfa_force: false,
             auto_position: false,
+            warn_overlap: true,
             emblem: None,
             logo_only_size_mm: 23.0,
             cms_profile: CmsProfileChoice::PdfasCompat,

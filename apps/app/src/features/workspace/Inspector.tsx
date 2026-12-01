@@ -41,6 +41,7 @@ import { IconAlert, IconChevronDown, IconClose, IconFileText, IconGrip, IconInfo
 import { accessibilityOf } from '../accessibility';
 import { PrivacyNote } from '../settings';
 import { PlacementPanel } from './PlacementPanel';
+import { useOverlapOptions } from './overlap';
 import { blockItems, blockTotal, displayPages, overlapState, placeholderUncovered, zoneText } from './placement';
 import { ShareHint } from './ShareHint';
 import { SignerChip } from './SignerChip';
@@ -69,7 +70,7 @@ export function Inspector({
   signMode: boolean;
   onSign: () => void;
 }) {
-  const { t, view, dispatch, openSettings, bridge, setOverlay, showStack } = useApp();
+  const { t, view, dispatch, openSettings, bridge, setOverlay, showStack, ignoreOverlap } = useApp();
   const { mod, enter } = useModKey();
   const a11y = accessibilityOf(view);
   // Bottom-Sheet: beginnt die Platzierung mit der Methodenwahl, ist es gleich aufgeklappt
@@ -87,7 +88,7 @@ export function Inspector({
   const sizes = displayPages(doc);
   const page = doc.placement.page_index;
   const [pw, ph] = sizes[page] ?? sizes[sizes.length - 1] ?? [595.28, 841.89];
-  const overlap = overlapState(doc);
+  const overlap = overlapState(doc, useOverlapOptions(doc));
   const c = doc.constraints;
   const selected = view.signers.options.find((o) => o.backend === view.signers.selected);
   const leaves = selected?.capabilities?.document_leaves_device === true;
@@ -446,14 +447,33 @@ export function Inspector({
           <IconAlert size={18} />
           <div>
             <p>{t.t(overlap === 'block' ? 'ng-ui-insp-overlap-block' : overlap === 'widget' ? 'ng-ui-insp-overlap-widget' : 'ng-ui-insp-overlap')}</p>
-            {overlap === 'block' ? null : locked ? (
-              <Button variant="secondary" size="sm" onPress={unlock}>
-                {t.t('ng-ui-insp-placement-unlock')}
-              </Button>
-            ) : (
-              <Button variant="secondary" size="sm" onPress={() => void dispatch({ type: 'auto_place' })} isDisabled={!editable}>
-                {t.t('ng-ui-insp-overlap-fix')}
-              </Button>
+            {overlap === 'block' ? null : (
+              // die Knöpfe brechen auf schmalen Anzeigen um (`callout-actions`)
+              <div className="callout-actions">
+                {locked ? (
+                  <Button variant="secondary" size="sm" onPress={unlock}>
+                    {t.t('ng-ui-insp-placement-unlock')}
+                  </Button>
+                ) : (
+                  <Button variant="secondary" size="sm" onPress={() => void dispatch({ type: 'auto_place' })} isDisabled={!editable}>
+                    {t.t('ng-ui-insp-overlap-fix')}
+                  </Button>
+                )}
+                {/* „Ignorieren“ nur bei überdecktem Inhalt (Nachtrag 35): gilt für dieses Dokument, bis es geschlossen
+                    wird. Der Kasten verschwindet – der Fokus geht vorher auf „Signieren“, sonst stünde er auf <body>. */}
+                {overlap === 'content' ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onPress={(e) => {
+                      (e.target.closest('.inspector')?.querySelector('.sign-button') as HTMLElement | null)?.focus();
+                      ignoreOverlap(doc.doc.id);
+                    }}
+                  >
+                    {t.t('ng-ui-insp-overlap-ignore')}
+                  </Button>
+                ) : null}
+              </div>
             )}
           </div>
         </div>
@@ -510,7 +530,7 @@ export function Inspector({
             <Keys keys={[mod, enter]} decorative />
           </AccessButton>
           {stack ? (
-            <Button variant="ghost" size="sm" className="insp-back" onPress={() => setOverlay('stack')} isDisabled={!editable}>
+            <Button variant="ghost" size="sm" className="insp-back insp-stack" onPress={() => setOverlay('stack')} isDisabled={!editable}>
               {t.t('ng-ui-stack-show', { n: view.batch?.items.length ?? 0 })}
             </Button>
           ) : backToBatch || view.actions.show_batch ? (

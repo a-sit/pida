@@ -10,8 +10,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DocumentView, UiEvent } from '../../core/types';
 import { expectNoAxeViolations } from '../../test/a11y';
 import { emulateMedia, lastEvent, renderApp } from '../../test/render';
-import { defaultSettings } from '../../core/defaults';
-import { documentView, fieldTarget, IOS, onMobile, settingsView, signersView, viewOf, workspaceView } from '../../test/views';
+import { defaultAccessibility, defaultSettings } from '../../core/defaults';
+import { batchData, batchItem, documentView, fieldTarget, IOS, onMobile, settingsView, signersView, viewOf, workspaceView } from '../../test/views';
 import { layoutPages, PAGE_GAP, PAGE_PAD } from './placement';
 
 const SCALE = 1.15; // eingepasster Maßstab ohne ResizeObserver (jsdom)
@@ -178,6 +178,146 @@ describe('Überdeckung, Felder, Optionen', () => {
     expect(warn.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await user.click(within(warn).getByRole('button', { name: 'Freie Fläche suchen' }));
     expect(lastEvent(mock)).toEqual({ type: 'auto_place' });
+  });
+
+  // --- Nachtrag 35: Überdeckungswarnung ignorieren bzw. abschalten ---
+  const CONTENT = { for_revision: 1, overlaps_content: true, overlaps_widget: false, clamped: false, placeholder_uncovered: false, overlaps_block: false };
+  /** zwei Dokumente eines Stapels, beide überdecken Inhalt */
+  const stackBatch = () => batchData({ items: [batchItem({ doc: 7 }), batchItem({ doc: 8, name: 'Anhang.pdf', target_name: 'Anhang_signed.pdf' })], open_item: 7 });
+  const other = () => overlap({ doc: { ...documentView().doc, id: 8, name: 'Anhang.pdf' } });
+
+  it('„Ignorieren“ blendet Kasten, Marke und Warnfarbe für dieses Dokument aus – nur in der Oberfläche; ein anderes Dokument warnt wieder', async () => {
+    const batch = stackBatch();
+    const { mock, user } = renderApp({ view: workspaceView(overlap(), { batch }) });
+    const s = await screen.findByRole('application', { name: 'Signaturblock' });
+    expect(s).toHaveClass('is-overlap');
+    expect(within(s).getByText('Überdeckt Inhalt')).toBeInTheDocument();
+    const warn = screen.getByTestId('overlap-warning');
+    expect(within(warn).getAllByRole('button').map((b) => b.textContent)).toEqual(['Freie Fläche suchen', 'Ignorieren']);
+    const sent = mock.dispatched.filter((e) => e.type !== 'inspect_pages').length;
+    await user.click(within(warn).getByRole('button', { name: 'Ignorieren' }));
+    expect(screen.queryByTestId('overlap-warning')).not.toBeInTheDocument();
+    expect(sticker()).not.toHaveClass('is-overlap');
+    expect(within(sticker()).queryByText('Überdeckt Inhalt')).not.toBeInTheDocument();
+    // der Kern erfährt nichts davon; der Fokus steht auf „Signieren“ statt auf dem entfernten Knopf
+    expect(mock.dispatched.filter((e) => e.type !== 'inspect_pages')).toHaveLength(sent);
+    expect(screen.getByRole('button', { name: /^Signieren/ })).toHaveFocus();
+    // Ansage ohne Warnung – und ohne „Freie Fläche“ (die Fläche ist nicht frei)
+    const live = screen.getByTestId('live-region');
+    await waitFor(() => expect(live).toHaveTextContent('Seite 3 von 3, linke obere Ecke 64 mm von links, 106 mm von unten.'));
+    expect(live).not.toHaveTextContent(/überdeckt|Freie Fläche/);
+    // neue Revision desselben Dokuments, weiter über Inhalt: bleibt hingenommen
+    act(() => mock.setView(workspaceView(overlap({ revision: 2, check: { ...CONTENT, for_revision: 2 } }), { batch })));
+    await waitFor(() => expect(sticker()).not.toHaveClass('is-overlap'));
+    expect(screen.queryByTestId('overlap-warning')).not.toBeInTheDocument();
+
+    // anderes Dokument des Stapels: die Warnung erscheint wieder
+    act(() => mock.setView(workspaceView(other(), { batch: { ...batch, open_item: 8 } })));
+    expect(await screen.findByTestId('overlap-warning')).toHaveTextContent('Der Signaturblock überdeckt Inhalt der Seite.');
+    expect(sticker()).toHaveClass('is-overlap');
+    // zurück zum ersten: weiter hingenommen (Menge im Shell-Kontext, übersteht den Wechsel im Stapel)
+    act(() => mock.setView(workspaceView(overlap(), { batch })));
+    await waitFor(() => expect(screen.queryByTestId('overlap-warning')).not.toBeInTheDocument());
+    expect(sticker()).not.toHaveClass('is-overlap');
+  });
+
+  it('„Ignorieren“ gilt, bis das Dokument geschlossen wird: danach warnt dieselbe Kennung wieder', async () => {
+    const { mock, user } = renderApp({ view: workspaceView(overlap()) });
+    await user.click(within(await screen.findByTestId('overlap-warning')).getByRole('button', { name: 'Ignorieren' }));
+    expect(screen.queryByTestId('overlap-warning')).not.toBeInTheDocument();
+    // geschlossen: ein anderes Einzeldokument ist offen (kein Stapel)
+    act(() => mock.setView(workspaceView(other())));
+    expect(await screen.findByTestId('overlap-warning')).toBeInTheDocument();
+    act(() => mock.setView(workspaceView(overlap())));
+    expect(await screen.findByTestId('overlap-warning')).toBeInTheDocument();
+    expect(sticker()).toHaveClass('is-overlap');
+  });
+
+  it('„Ignorieren“ wirkt auch in der Prüfung vor dem Signieren: kein Hinweis, keine Warnung in der Lage', async () => {
+    const accessibility = { ...defaultAccessibility(), check_before_sign: true };
+    const { mock, user } = renderApp({ view: workspaceView(overlap(), { accessibility }) });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    await user.click(screen.getByRole('button', { name: /^Signieren/ }));
+    let dialog = await screen.findByRole('dialog', { name: 'Vor dem Signieren prüfen' });
+    expect(within(dialog).getByTestId('sign-check-overlap')).toBeInTheDocument();
+    expect(within(dialog).getByTestId('sign-check-placement')).toHaveTextContent('Achtung: überdeckt Inhalt.');
+    await user.click(within(dialog).getByRole('button', { name: 'Zurück zur Platzierung' }));
+    await user.click(within(screen.getByTestId('overlap-warning')).getByRole('button', { name: 'Ignorieren' }));
+    await user.click(screen.getByRole('button', { name: /^Signieren/ }));
+    dialog = await screen.findByRole('dialog', { name: 'Vor dem Signieren prüfen' });
+    expect(within(dialog).queryByTestId('sign-check-overlap')).not.toBeInTheDocument();
+    expect(within(dialog).getByTestId('sign-check-placement')).toHaveTextContent('Seite 3 von 3, linke obere Ecke 64 mm von links');
+    expect(within(dialog).getByTestId('sign-check-placement')).not.toHaveTextContent(/überdeckt|Freie Fläche/);
+    // anderes Dokument: die Prüfung weist wieder darauf hin
+    act(() => mock.setView(workspaceView(other(), { accessibility })));
+    await user.click(await screen.findByRole('button', { name: /^Signieren/ }));
+    dialog = await screen.findByRole('dialog', { name: 'Vor dem Signieren prüfen' });
+    expect(within(dialog).getByTestId('sign-check-overlap')).toBeInTheDocument();
+  });
+
+  it('kein „Ignorieren“ bei einem überdeckten Formularfeld bzw. einem anderen Signaturblock', async () => {
+    const { mock } = renderApp({ view: workspaceView(overlap({ check: { ...CONTENT, overlaps_content: false, overlaps_widget: true } })) });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    let warn = screen.getByTestId('overlap-warning');
+    expect(warn).toHaveTextContent('Der Signaturblock überdeckt ein Formular- oder Signaturfeld.');
+    expect(within(warn).getAllByRole('button').map((b) => b.textContent)).toEqual(['Freie Fläche suchen']);
+    act(() => mock.setView(workspaceView(overlap({ check: { ...CONTENT, overlaps_block: true } }))));
+    await waitFor(() => expect(screen.getByTestId('overlap-warning')).toHaveTextContent('Der Signaturblock überdeckt einen anderen Signaturblock.'));
+    warn = screen.getByTestId('overlap-warning');
+    expect(within(warn).queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('nach „Ignorieren“ bleibt die Warnung vor einem überdeckten Formularfeld', async () => {
+    const { user } = renderApp({ view: workspaceView(overlap({ check: { ...CONTENT, overlaps_widget: true } })) });
+    await user.click(within(await screen.findByTestId('overlap-warning')).getByRole('button', { name: 'Ignorieren' }));
+    const warn = await screen.findByTestId('overlap-warning');
+    expect(warn).toHaveTextContent('Der Signaturblock überdeckt ein Formular- oder Signaturfeld.');
+    expect(within(warn).queryByRole('button', { name: 'Ignorieren' })).not.toBeInTheDocument();
+    expect(sticker()).toHaveClass('is-overlap');
+    expect(within(sticker()).queryByText('Überdeckt Inhalt')).not.toBeInTheDocument();
+  });
+
+  it('gesperrt (Automatische Positionierung): „Diesmal selbst platzieren“ und „Ignorieren“', async () => {
+    const { user } = renderApp({ view: workspaceView(overlap({ placement_locked: true })) });
+    const warn = await screen.findByTestId('overlap-warning');
+    expect(within(warn).getAllByRole('button').map((b) => b.textContent)).toEqual(['Diesmal selbst platzieren', 'Ignorieren']);
+    await user.click(within(warn).getByRole('button', { name: 'Ignorieren' }));
+    expect(screen.queryByTestId('overlap-warning')).not.toBeInTheDocument();
+  });
+
+  it('Einstellung „Vor überdecktem Inhalt warnen“ aus: keine Inhalts-Warnung bei keinem Dokument, Block und Feld bleiben', async () => {
+    const accessibility = { ...defaultAccessibility(), check_before_sign: true };
+    const { mock, user } = renderApp({ view: workspaceView(overlap({ warn_overlap: false }), { accessibility }) });
+    const s = await screen.findByRole('application', { name: 'Signaturblock' });
+    expect(s).not.toHaveClass('is-overlap');
+    expect(within(s).queryByText('Überdeckt Inhalt')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('overlap-warning')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Signieren/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Vor dem Signieren prüfen' });
+    expect(within(dialog).queryByTestId('sign-check-overlap')).not.toBeInTheDocument();
+    expect(within(dialog).getByTestId('sign-check-placement')).not.toHaveTextContent(/überdeckt|Freie Fläche/);
+    await user.click(within(dialog).getByRole('button', { name: 'Zurück zur Platzierung' }));
+    // anderes Dokument: ebenfalls keine Warnung
+    act(() => mock.setView(workspaceView({ ...other(), warn_overlap: false }, { accessibility })));
+    await screen.findAllByText('Anhang.pdf');
+    expect(screen.queryByTestId('overlap-warning')).not.toBeInTheDocument();
+    expect(sticker()).not.toHaveClass('is-overlap');
+    // ein anderer Signaturblock bzw. ein Formularfeld wird weiter gemeldet
+    act(() => mock.setView(workspaceView(overlap({ warn_overlap: false, check: { ...CONTENT, overlaps_block: true } }))));
+    await waitFor(() => expect(screen.getByTestId('overlap-warning')).toHaveTextContent('Der Signaturblock überdeckt einen anderen Signaturblock.'));
+    expect(sticker()).toHaveClass('is-overlap');
+    act(() => mock.setView(workspaceView(overlap({ warn_overlap: false, check: { ...CONTENT, overlaps_widget: true } }))));
+    await waitFor(() => expect(screen.getByTestId('overlap-warning')).toHaveTextContent('Der Signaturblock überdeckt ein Formular- oder Signaturfeld.'));
+    // Einstellung wieder an (der Kern meldet sie am Dokument): die Warnung ist zurück
+    act(() => mock.setView(workspaceView(overlap())));
+    await waitFor(() => expect(screen.getByTestId('overlap-warning')).toHaveTextContent('Der Signaturblock überdeckt Inhalt der Seite.'));
+    expect(within(screen.getByTestId('overlap-warning')).getByRole('button', { name: 'Ignorieren' })).toBeInTheDocument();
+  });
+
+  it('Warnkasten auf Englisch: “Find free space” und “Ignore”', async () => {
+    renderApp({ view: workspaceView(overlap(), {}, 'en') });
+    const warn = await screen.findByTestId('overlap-warning');
+    expect(within(warn).getAllByRole('button').map((b) => b.textContent)).toEqual(['Find free space', 'Ignore']);
   });
 
   it('Überdeckung einer älteren Revision wird nicht gezeigt', async () => {

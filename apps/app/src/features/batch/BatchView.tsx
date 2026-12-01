@@ -207,7 +207,7 @@ export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewD
 
       <ul className="batch-list" aria-label={t.t('ng-ui-batch-list')} onKeyDown={onKeyDown}>
         {batch.items.map((item) => (
-          <BatchCard key={item.doc} item={item} running={running} flow={flow} current={item.doc === openDoc} onOpen={() => open(item.doc)} onRemove={overlay ? () => remove(item.doc) : undefined} isDisabled={busy} />
+          <BatchCard key={item.doc} item={item} running={running} flow={flow} current={item.doc === openDoc} reviewed={openSignable && item.doc === openDoc} onOpen={() => open(item.doc)} onRemove={overlay ? () => remove(item.doc) : undefined} isDisabled={busy} />
         ))}
         {/* Stapel verwalten (hinzufügen, entfernen, automatisch positionieren) nur im Umschalter über dem Dokument –
             die Seite zeigt Stand, Lauf und Ergebnis (Nachtrag 33) */}
@@ -299,7 +299,7 @@ export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewD
   );
 }
 
-function BatchCard({ item, running, flow, current, onOpen, onRemove, isDisabled }: { item: BatchItemView; running: boolean; flow: BatchFlowView | null; current: boolean; onOpen: () => void; /** fehlt auf der Seite: verwaltet wird nur im Umschalter */ onRemove?: () => void; /** Entfernen gesperrt (Wechsel läuft) */ isDisabled?: boolean }) {
+function BatchCard({ item, running, flow, current, reviewed = false, onOpen, onRemove, isDisabled }: { item: BatchItemView; running: boolean; flow: BatchFlowView | null; current: boolean; /** Warnung des offenen Dokuments schon bestätigt („Trotzdem signieren“): der Kern führt den Eintrag bis zum Zurücklegen noch als „Bitte prüfen“ */ reviewed?: boolean; onOpen: () => void; /** fehlt auf der Seite: verwaltet wird nur im Umschalter */ onRemove?: () => void; /** Entfernen gesperrt (Wechsel läuft) */ isDisabled?: boolean }) {
   const { t, bridge } = useApp();
   const statusId = useId();
   const s = item.status;
@@ -375,7 +375,7 @@ function BatchCard({ item, running, flow, current, onOpen, onRemove, isDisabled 
           ) : null}
         </span>
       )}
-      {s.state === 'needs_review' && !running ? (
+      {s.state === 'needs_review' && !running && !reviewed ? (
         <Button variant="secondary" size="sm" onPress={onOpen}>
           <IconAlert size={15} />
           {t.t('ng-ui-batch-review')}

@@ -6148,7 +6148,8 @@
               "text": "Eigener Hinweis"
             },
             "pdfa_force": false,
-            "profile": "SIGNATURBLOCK_SMALL"
+            "profile": "SIGNATURBLOCK_SMALL",
+            "warn_overlap": true
           },
           "signature.future_key": "bleibt"
         }
@@ -6305,7 +6306,8 @@
               "mode": "default"
             },
             "pdfa_force": false,
-            "profile": "SIGNATURBLOCK_SMALL"
+            "profile": "SIGNATURBLOCK_SMALL",
+            "warn_overlap": true
           }
         }
       },
@@ -6904,7 +6906,8 @@
         },
         "target": {
           "kind": "free"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -7352,7 +7355,8 @@
         },
         "target": {
           "kind": "free"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -7784,7 +7788,8 @@
         },
         "target": {
           "kind": "free"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -8231,7 +8236,8 @@
         "target": {
           "index": 0,
           "kind": "field"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -8503,7 +8509,8 @@
         "sticker": null,
         "target": {
           "kind": "free"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -8900,7 +8907,8 @@
         },
         "target": {
           "kind": "free"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -9283,7 +9291,8 @@
         },
         "target": {
           "kind": "qr"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -9681,7 +9690,8 @@
         },
         "target": {
           "kind": "qr"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -10079,7 +10089,8 @@
         },
         "target": {
           "kind": "qr"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -10477,7 +10488,8 @@
         },
         "target": {
           "kind": "qr"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -10875,7 +10887,8 @@
         },
         "target": {
           "kind": "qr"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -11273,7 +11286,8 @@
         },
         "target": {
           "kind": "qr"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -11671,7 +11685,8 @@
         },
         "target": {
           "kind": "qr"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -12069,7 +12084,8 @@
         },
         "target": {
           "kind": "qr"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -12467,7 +12483,8 @@
         },
         "target": {
           "kind": "qr"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -12865,7 +12882,8 @@
         },
         "target": {
           "kind": "qr"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -13263,7 +13281,8 @@
         },
         "target": {
           "kind": "qr"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -13661,7 +13680,8 @@
         },
         "target": {
           "kind": "qr"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -15382,7 +15402,8 @@
         },
         "target": {
           "kind": "free"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -16016,7 +16037,8 @@
         },
         "target": {
           "kind": "free"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,
@@ -16414,7 +16436,8 @@
         },
         "target": {
           "kind": "free"
-        }
+        },
+        "warn_overlap": true
       },
       "done": [],
       "first_run": null,

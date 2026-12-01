@@ -41,6 +41,7 @@ export type RowId =
   | 'document.pdfa'
   | 'document.placeholder'
   | 'document.auto_position'
+  | 'document.warn_overlap'
   | 'signers.default'
   | 'signers.id_austria'
   | 'signers.fido2'
@@ -96,6 +97,8 @@ export const ROWS: readonly RowDef[] = [
   { id: 'document.placeholder', section: 'document', label: 'ng-ui-set-placeholder' },
   // „Automatische Positionierung“ wie PDF-Over (`signature.auto_position`, ADR 0004 Nachtrag 8)
   { id: 'document.auto_position', section: 'document', label: 'ng-ui-set-auto-position' },
+  // „Vor überdecktem Inhalt warnen“ (`signature.warn_overlap`, ADR 0004 Nachtrag 35)
+  { id: 'document.warn_overlap', section: 'document', label: 'ng-ui-set-warn-overlap' },
   // Mobile: nur ID Austria (ADR 0004 Nachtrag 11) – keine Wahl des Standards, kein Keystore, keine Chipkarte
   { id: 'signers.default', section: 'signers', label: 'ng-ui-set-default', visible: desktop },
   { id: 'signers.id_austria', section: 'signers', label: 'ng-ui-set-ida-user' },

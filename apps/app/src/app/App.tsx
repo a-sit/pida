@@ -289,30 +289,60 @@ export function App({
   // Automatik „Dokument statt Kartenansicht“ (unten): scharf geschaltet und mit welchem Ziel
   const autoOpen = useRef(false);
   const autoTarget = useRef<DocId | null>(null);
-  /** Ereignis, das den Kern aus dem offenen Dokument in seine Stapelübersicht führt – danach dasselbe Dokument wieder öffnen */
+  /** lässt sich das Ziel nicht öffnen (abgelehnt): dieses Dokument statt des ersten im Stapel */
+  const autoFallback = useRef<DocId | null>(null);
+  /** Ziel „das erste Dokument, das vorher nicht im Stapel war“ (die Dokumente vor dem Hinzufügen) */
+  const autoBefore = useRef<Set<DocId> | null>(null);
+  /**
+   * „PDF hinzufügen“ ist unterwegs: Die nativen Apps übernehmen die Dateien nach der Antwort auf das Ereignis – der
+   * Stapel erscheint erst danach (im Browser ist er sofort da). Die Automatik öffnet dann das erste neue Dokument.
+   */
+  const addIntent = useRef<{ before: Set<DocId>; stay: DocId; at: number } | null>(null);
+  const batchRef = useRef(current.batch ?? null);
+  batchRef.current = current.batch ?? null;
+  /**
+   * Ereignis, das den Kern aus dem offenen Dokument in seine Stapelübersicht führt – danach gleich wieder ein
+   * Dokument öffnen: dasselbe (`stay`) bzw. mit `openNew` das erste neu hinzugekommene (lässt es sich nicht öffnen
+   * oder kam keines dazu, wieder `stay`). Prüft der Kern das Ziel noch (native Apps: Voranalyse im Hintergrund),
+   * öffnet es die Automatik, sobald es geht.
+   */
   const stayAfter = useCallback(
-    async (event: UiEvent, stay: DocId): Promise<boolean> => {
+    async (event: UiEvent, stay: DocId, openNew = false): Promise<boolean> => {
+      const before = new Set<DocId>([stay, ...(batchRef.current?.items.map((i) => i.doc) ?? [])]);
       beginMask(stay);
       let reopened = false;
+      if (openNew) addIntent.current = { before, stay, at: Date.now() };
       if (await dispatch(event)) {
         const v = await bridge.view().catch(() => null);
         if (v && v.step.step === 'batch' && v.batch && !v.document) {
-          if (v.batch.items.some((i) => i.doc === stay && isOpenable(i))) {
-            reopened = await dispatch({ type: 'open_batch_item', doc: stay });
-          } else if (v.batch.items.length === 0 || v.batch.items.some((i) => i.status.state === 'analyzing')) {
-            // der Kern prüft noch (große Dateien, Mobilgeräte): die Automatik öffnet das Dokument, sobald es geht
-            autoTarget.current = stay;
+          addIntent.current = null;
+          const pending = (i: { status: { state: string } }) => i.status.state === 'analyzing';
+          const fresh = openNew ? v.batch.items.filter((i) => !before.has(i.doc)) : [];
+          const want = (fresh.find(isOpenable) ?? fresh.find(pending))?.doc ?? stay;
+          const item = v.batch.items.find((i) => i.doc === want);
+          // Ziel der Maske: sie endet, sobald dieses Dokument offen ist
+          if (want !== stay) setSwitching(want);
+          if (item && isOpenable(item)) {
+            reopened = await dispatch({ type: 'open_batch_item', doc: want });
+          } else if ((item && pending(item)) || v.batch.items.length === 0 || v.batch.items.some(pending)) {
+            autoTarget.current = want;
+            autoFallback.current = stay;
             autoOpen.current = true;
             reopened = true;
           }
+        } else if (openNew && v && v.document) {
+          // noch im Dokument: der Kern übernimmt die Dateien gerade – weiter, sobald der Stapel erscheint
+          reopened = true;
         }
-      }
+      } else addIntent.current = null;
       if (!reopened) setSwitching(null);
       return reopened;
     },
     [bridge, dispatch, beginMask],
   );
-  const addAndStay = useCallback((paths: string[], stay: DocId) => stayAfter({ type: 'open_files', paths, mode: 'add' }, stay), [stayAfter]);
+  // „PDF hinzufügen“ öffnet das neue Dokument (bei mehreren das erste neue): Wer ein PDF hinzufügt, will es sehen;
+  // die Platzierung des bisherigen Dokuments bleibt dessen Plan, zurück geht es über den Zähler
+  const addAndStay = useCallback((paths: string[], stay: DocId) => stayAfter({ type: 'open_files', paths, mode: 'add' }, stay, true), [stayAfter]);
   const docRef = useRef<ViewState['document']>(null);
   docRef.current = current.document ?? null;
   /** offenes Dokument in Bearbeitung – dorthin kehrt „PDF hinzufügen“ zurück */
@@ -452,11 +482,26 @@ export function App({
     if (main !== 'batch') {
       autoOpen.current = false;
       autoTarget.current = null;
+      autoFallback.current = null;
+      autoBefore.current = null;
     } else if (from !== 'batch' && from !== 'workspace' && from !== 'warning' && !(from === 'loading' && hadOpenItem.current) && (from !== 'starting' || openStackOnStart)) {
       autoOpen.current = true;
-    } else if ((from === 'workspace' || from === 'warning') && switchingRef.current === null && lastDoc.current && stackSize > lastDoc.current.count) {
-      autoTarget.current = lastDoc.current.doc;
-      autoOpen.current = true;
+    } else if (from === 'workspace' || from === 'warning') {
+      const intent = addIntent.current;
+      addIntent.current = null;
+      // nur wenn wirklich ein Dokument dazugekommen ist (nur Duplikate bzw. fehlende Dateien: der Kern bleibt im
+      // Dokument – ein späterer Weg in die Kartenansicht, etwa „Alle signieren“, ist dann kein Hinzufügen mehr)
+      const added = !!intent && (batchRef.current?.items ?? []).some((i) => !intent.before.has(i.doc));
+      if (intent && added && Date.now() - intent.at < 20_000) {
+        // „PDF hinzufügen“ der Oberfläche: das erste neue Dokument (die Kartenansicht bleibt bis dahin verdeckt)
+        setSwitching(intent.stay);
+        autoBefore.current = intent.before;
+        autoFallback.current = intent.stay;
+        autoOpen.current = true;
+      } else if (switchingRef.current === null && lastDoc.current && stackSize > lastDoc.current.count) {
+        autoTarget.current = lastDoc.current.doc;
+        autoOpen.current = true;
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- nur der Wechsel der Ansicht zählt
   }, [main, openStackOnStart]);
@@ -473,17 +518,30 @@ export function App({
   useEffect(() => {
     if (!autoOpen.current || !batchIdle) return;
     const wanted = autoTarget.current;
-    const item = wanted === null ? undefined : current.batch?.items.find((i) => i.doc === wanted);
+    const before = autoBefore.current;
+    let item = wanted === null ? undefined : current.batch?.items.find((i) => i.doc === wanted);
+    if (before) {
+      // das erste neue Dokument, das sich öffnen lässt; werden die neuen noch geprüft: warten
+      const fresh = (current.batch?.items ?? []).filter((i) => !before.has(i.doc));
+      item = fresh.find(isOpenable);
+      if (!item && fresh.some((i) => i.status.state === 'analyzing')) return;
+    }
     // das gewünschte Dokument wird noch geprüft: warten; gibt es es nicht (mehr) oder lässt es sich nicht öffnen: das erste
     if (item && !isOpenable(item) && item.status.state === 'analyzing') return;
-    const target = item && isOpenable(item) ? item.doc : firstOpenable;
+    const fallback = autoFallback.current;
+    const back = fallback === null ? undefined : current.batch?.items.find((i) => i.doc === fallback && isOpenable(i));
+    const target = item && isOpenable(item) ? item.doc : (back?.doc ?? firstOpenable);
     if (target !== null) {
       autoOpen.current = false;
       autoTarget.current = null;
+      autoFallback.current = null;
+      autoBefore.current = null;
       void inOverview([], target);
     } else if (!stillChecking) {
       autoOpen.current = false;
       autoTarget.current = null;
+      autoFallback.current = null;
+      autoBefore.current = null;
       setSwitching(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `openableDocs` steht für die Einträge
@@ -506,7 +564,8 @@ export function App({
       }, 50);
       return () => clearTimeout(id);
     }
-    const timer = setTimeout(() => setSwitching(null), 2500);
+    // wartet die Automatik noch auf die Prüfung des Kerns, bleibt die Maske länger
+    const timer = setTimeout(() => setSwitching(null), autoOpen.current ? 8000 : 2500);
     return () => clearTimeout(timer);
   }, [switching, main, openItem]);
 
@@ -515,6 +574,9 @@ export function App({
   const pendingSignAll = useRef(0);
   const signAllFromStack = useCallback(() => {
     setOverlay(null);
+    // ein eben erst beantwortetes „PDF hinzufügen“ (nur Duplikate: der Kern blieb im Dokument) verdeckt nichts mehr
+    addIntent.current = null;
+    setSwitching(null);
     const stamp = Date.now();
     pendingSignAll.current = stamp;
     setTimeout(() => {
@@ -709,9 +771,24 @@ export function App({
     return () => clearTimeout(timer);
   }, [overlayOpen]);
 
+  // „Ignorieren“ im Warnkasten der Überdeckung (ADR 0004 Nachtrag 35): je Dokument, nur in der Oberfläche. Die Menge
+  // liegt hier und nicht im Arbeitsbereich, weil der beim Wechsel zwischen Stapeldokumenten neu aufgebaut wird.
+  const [overlapIgnored, setOverlapIgnored] = useState<ReadonlySet<DocId>>(() => new Set());
+  const ignoreOverlap = useCallback((doc: DocId) => setOverlapIgnored((prev) => (prev.has(doc) ? prev : new Set(prev).add(doc))), []);
+  // geschlossene Dokumente vergessen: weder offen noch im Stapel (geparkte Arbeit kommt mit denselben Dokumenten wieder)
+  useEffect(() => {
+    if (current.parked) return;
+    const open = new Set<DocId>(current.batch?.items.map((i) => i.doc) ?? []);
+    if (current.document) open.add(current.document.doc.id);
+    setOverlapIgnored((prev) => {
+      const kept = [...prev].filter((d) => open.has(d));
+      return kept.length === prev.size ? prev : new Set(kept);
+    });
+  }, [current.document, current.batch, current.parked]);
+
   const ctx = useMemo<AppContextValue>(
-    () => ({ bridge, view: current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, settingsSection: section, browse, signRecent, startDemo, overlay, setOverlay, requestSign, registerSign, switchDoc, inOverview, switching: switching !== null, signAllFromStack, showStack }),
-    [bridge, current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, section, browse, signRecent, startDemo, overlay, requestSign, registerSign, switchDoc, inOverview, switching, signAllFromStack, showStack],
+    () => ({ bridge, view: current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, settingsSection: section, browse, signRecent, startDemo, overlay, setOverlay, requestSign, registerSign, switchDoc, inOverview, switching: switching !== null, signAllFromStack, showStack, overlapIgnored, ignoreOverlap }),
+    [bridge, current, dispatch, t, announce, toast, dragActive, isMac, theme, setTheme, openSettings, openHelp, section, browse, signRecent, startDemo, overlay, requestSign, registerSign, switchDoc, inOverview, switching, signAllFromStack, showStack, overlapIgnored, ignoreOverlap],
   );
 
   const commands = useMemo(

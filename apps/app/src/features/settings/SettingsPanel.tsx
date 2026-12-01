@@ -26,7 +26,7 @@ import { A11yAnnounceRow, A11yCheckRow, A11yKeysRow, A11yModeRow, A11yStartRow, 
 import { AboutRow } from './about';
 import { CertCacheRow, MigrationRow, PRIVACY_HEADING_ID, PrivacyInfoRow, ProxyRow, RecentRow, ResetRow, ThemeRow, UiLangRow, UpdatesRow } from './OtherRows';
 import { ROWS, SECTIONS, search, visibleRows, type RowDef, type RowId, type SectionId } from './rows';
-import { AutoPositionRow, BlockLangRow, BlockPreview, EmblemRow, LogoSizeRow, NoteRow, PdfaRow, PlaceholderRow, ProfileRow } from './SignatureRows';
+import { AutoPositionRow, BlockLangRow, BlockPreview, EmblemRow, LogoSizeRow, NoteRow, PdfaRow, PlaceholderRow, ProfileRow, WarnOverlapRow } from './SignatureRows';
 import { CardRow, DefaultSignerRow, Fido2Row, IdAustriaRow, KeystoreRow, PostfixRow, SaveTargetRow } from './SignerRows';
 import { SettingsProvider, useSettings } from './state';
 import './settings.css';
@@ -79,6 +79,8 @@ function SettingRow({ id, goto }: { id: RowId; goto: (section: SectionId, focus?
       return <PlaceholderRow />;
     case 'document.auto_position':
       return <AutoPositionRow />;
+    case 'document.warn_overlap':
+      return <WarnOverlapRow />;
     case 'signers.default':
       return <DefaultSignerRow />;
     case 'signers.id_austria':

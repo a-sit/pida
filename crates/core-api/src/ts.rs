@@ -125,6 +125,8 @@ pub struct SignatureSettings {
     pub pdfa_force: bool,
     /// automatische Positionierung
     pub auto_position: bool,
+    /// vor überdecktem Inhalt warnen
+    pub warn_overlap: bool,
     /// Bildmarke
     pub emblem: Option<PathBuf>,
     /// Größe „nur Bildmarke“ in mm
@@ -371,6 +373,7 @@ impl From<&pida_config::Settings> for Settings {
             note,
             pdfa_force,
             auto_position,
+            warn_overlap,
             emblem,
             logo_only_size_mm,
             cms_profile,
@@ -415,6 +418,7 @@ impl From<&pida_config::Settings> for Settings {
                 },
                 pdfa_force: *pdfa_force,
                 auto_position: *auto_position,
+                warn_overlap: *warn_overlap,
                 emblem: emblem.clone(),
                 logo_only_size_mm: *logo_only_size_mm,
                 cms_profile: match cms_profile {

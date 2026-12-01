@@ -285,12 +285,41 @@ describe('Einstellungen › Dokument (PDF/A, Platzhaltersuche)', () => {
   });
 });
 
+describe('Einstellungen › Dokument: Vor überdecktem Inhalt warnen (Nachtrag 35)', () => {
+  it('Schalter nach „Automatische Positionierung“ (Standard an) mit Hinweis, sofort wirksam (apply_settings)', async () => {
+    const { dialog, mock, user } = await open();
+    await user.click(nav(dialog, 'Dokument'));
+    const toggle = within(dialog).getByRole('switch', { name: 'Vor überdecktem Inhalt warnen' });
+    expect(toggle.closest('.settings-row')).toHaveAttribute('data-row', 'document.warn_overlap');
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription('PIDA weist darauf hin, wenn der Signaturblock Text oder Bilder der Seite verdeckt.');
+    await user.click(toggle);
+    expect(lastEvent(mock)).toEqual({ type: 'apply_settings', changes: { 'signature.warn_overlap': false }, revision: 1 });
+    expect(toggle).not.toBeChecked();
+    expect((await mock.view()).settings!.settings.signature.warn_overlap).toBe(false);
+    await user.click(toggle);
+    expect(lastEvent(mock)).toEqual({ type: 'apply_settings', changes: { 'signature.warn_overlap': true }, revision: 2 });
+    await expectNoAxeViolations();
+  });
+
+  it('englisch beschriftet und über die Suche zu finden', async () => {
+    const { dialog, user } = await open({ language: 'en' }, 'en');
+    await user.click(nav(dialog, 'Document'));
+    const toggle = within(dialog).getByRole('switch', { name: 'Warn when content is covered' });
+    expect(toggle).toHaveAccessibleDescription('PIDA points out when the signature block covers text or images on the page.');
+    // Synonym aus `.keywords`
+    await user.type(within(dialog).getByRole('searchbox'), 'overlap');
+    expect(within(dialog).queryByRole('navigation')).toBeNull();
+    expect([...dialog.querySelectorAll('.settings-row')].map((r) => r.getAttribute('data-row'))).toEqual(['document.warn_overlap']);
+  });
+});
+
 describe('Einstellungen › Dokument: Automatische Positionierung (Nachtrag 8)', () => {
   it('Schalter im Bereich Dokument (Standard aus wie PDF-Over) mit Hinweis, sofort wirksam (apply_settings)', async () => {
     const { dialog, mock, user } = await open();
     await user.click(nav(dialog, 'Dokument'));
     const rows = [...dialog.querySelectorAll('.settings-row')].map((r) => r.getAttribute('data-row'));
-    expect(rows).toEqual(['document.pdfa', 'document.placeholder', 'document.auto_position']);
+    expect(rows).toEqual(['document.pdfa', 'document.placeholder', 'document.auto_position', 'document.warn_overlap']);
     const toggle = within(dialog).getByRole('switch', { name: 'Automatische Positionierung' });
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAccessibleDescription(

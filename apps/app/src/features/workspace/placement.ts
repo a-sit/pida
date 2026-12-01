@@ -235,9 +235,10 @@ function snapWord(t: Translator, kinds: GuideKind[]): string {
  * Satz der Live-Region, z. B. „Seite 3 von 3, linke obere Ecke 112 mm von links, 67 mm von unten. Rastet ein:
  * rechts unten. Freie Fläche.“ – Lage aus `announce` (Kern), „rastet ein“ kennt nur die Oberfläche (Ziehen), das
  * Prüfergebnis aus `check` (nur, wenn es zur aktuellen Revision gehört). `detailed` (Einstellungen ›
- * Barrierefreiheit) ergänzt die Lage in Worten („Lage: rechts unten.“).
+ * Barrierefreiheit) ergänzt die Lage in Worten („Lage: rechts unten.“). Eine hingenommene Überdeckung von Inhalt
+ * (`overlap`, siehe `overlapState`) wird nicht angesagt – auch nicht als „Freie Fläche“.
  */
-export function announceText(t: Translator, doc: DocumentView, snapped: GuideKind[] = [], detail: AnnounceDetail = 'short'): string {
+export function announceText(t: Translator, doc: DocumentView, snapped: GuideKind[] = [], detail: AnnounceDetail = 'short', overlap: OverlapOptions = {}): string {
   const a = doc.announce;
   if (doc.invisible) return t.t('ng-ui-ws-announce-invisible');
   if (!a.page) return '';
@@ -260,7 +261,7 @@ export function announceText(t: Translator, doc: DocumentView, snapped: GuideKin
   if (placeholderUncovered(doc)) parts.push(t.t('ng-ui-ws-announce-qr-uncovered'));
   if (c.for_revision === doc.revision && c.overlaps_block === true && !doc.invisible) parts.push(t.t('ng-ui-ws-announce-block'));
   if (c.for_revision === doc.revision && doc.target.kind === 'free') {
-    if (c.overlaps_content === true) parts.push(t.t('ng-ui-ws-announce-overlap'));
+    if (warnsContent(doc, overlap)) parts.push(t.t('ng-ui-ws-announce-overlap'));
     else if (c.overlaps_widget) parts.push(t.t('ng-ui-ws-announce-widget'));
     else if (c.overlaps_content === false) parts.push(t.t('ng-ui-ws-announce-free'));
   }
@@ -295,13 +296,34 @@ export function activeBlock(doc: DocumentView): number {
   return blockItems(doc).find((b) => b.active)?.index ?? 0;
 }
 
-/** Überdeckung gilt nur, wenn die Prüfung zur aktuellen Revision gehört (§4.3). */
-export function overlapState(doc: DocumentView): 'block' | 'content' | 'widget' | null {
+/**
+ * Wie mit überdecktem Inhalt umzugehen ist (ADR 0004 Nachtrag 35). Die Angabe kommt für alle Verwender aus
+ * `useOverlapOptions` (overlap.ts): „Ignorieren“ für dieses Dokument bzw. die Einstellung „Vor überdecktem Inhalt
+ * warnen“.
+ */
+export interface OverlapOptions {
+  /** `false` = Überdeckung von Inhalt gilt als hingenommen (keine Warnung); fehlt = warnen */
+  warnContent?: boolean;
+}
+
+/**
+ * Überdeckt der Block Inhalt der Seite **und** ist davor zu warnen? Die eine Stelle für „Ignorieren“ und die
+ * Einstellung: `overlapState` und `announceText` fragen hier.
+ */
+function warnsContent(doc: DocumentView, options: OverlapOptions): boolean {
+  return doc.check.overlaps_content === true && options.warnContent !== false;
+}
+
+/**
+ * Überdeckung gilt nur, wenn die Prüfung zur aktuellen Revision gehört (§4.3). Mit `warnContent: false` zählt
+ * überdeckter Inhalt nicht; ein anderer Signaturblock (`block`) und ein Formularfeld (`widget`) werden immer gemeldet.
+ */
+export function overlapState(doc: DocumentView, options: OverlapOptions = {}): 'block' | 'content' | 'widget' | null {
   const c = doc.check;
   if (doc.invisible || c.for_revision !== doc.revision) return null;
   // Mehrfachsignatur: ein anderer Signaturblock desselben Dokuments
   if (c.overlaps_block === true) return 'block';
-  if (c.overlaps_content === true) return 'content';
+  if (warnsContent(doc, options)) return 'content';
   if (c.overlaps_widget) return 'widget';
   return null;
 }

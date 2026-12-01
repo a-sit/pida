@@ -1581,11 +1581,23 @@ pub struct DocumentView {
     /// „Rückgängig“ möglich: Die letzte Änderung der Platzierung war `place_blocks`. Additiv.
     #[serde(default)]
     pub can_undo_placement: bool,
+    /// Einstellung „Vor überdecktem Inhalt warnen“ (`signature.warn_overlap`; ADR 0004 Nachtrag 35): `false` =
+    /// die Oberfläche zeigt für `check.overlaps_content` keine Warnung (Kasten, Marke am Block, Prüfung vor dem
+    /// Signieren, Ansage). Die Prüfung selbst bleibt unverändert; `overlaps_block` und `overlaps_widget` werden
+    /// immer gemeldet. Additiv; fehlt das Feld (älterer Kern), gilt `true`.
+    #[serde(default = "warn_overlap_default")]
+    pub warn_overlap: bool,
+}
+
+/// Standard von [`DocumentView::warn_overlap`] (wie `pida_config::SignatureSettings::default()`).
+fn warn_overlap_default() -> bool {
+    true
 }
 
 redacted_debug!(DocumentView {
     size_bytes, phase, revision, block, placement, origin, target, invisible, new_page, sticker, fields, qr,
     constraints, layout, check, announce, detection, placement_locked, new_page_size, blocks, can_undo_placement,
+    warn_overlap,
 } redact { doc, existing });
 
 /// PDF/A-Kennung eines Dokuments (XMP `pdfaid:part`, `pdfaid:conformance`).

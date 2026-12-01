@@ -208,6 +208,8 @@ const documentView = obj({
   ),
   // Nachtrag 27: „Rückgängig“ nach einer Platzierungsmethode
   can_undo_placement: bool,
+  // Nachtrag 35 (Einstellung „Vor überdecktem Inhalt warnen“)
+  warn_overlap: bool,
 });
 
 const signersView = obj({
@@ -417,6 +419,7 @@ const settings = objOpen({
     note: tagged('mode', { default: {}, none: {}, custom: { text: str } }),
     pdfa_force: bool,
     auto_position: bool,
+    warn_overlap: bool,
     emblem: nullable(str),
     logo_only_size_mm: num,
     cms_profile: lit('pdfas_compat', 'pades_bb'),

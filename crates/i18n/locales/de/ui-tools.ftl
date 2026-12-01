@@ -88,6 +88,10 @@ ng-ui-set-placeholder-field-desc = Die Signatur kommt in ein leeres Feld des PDF
 ng-ui-set-auto-position = Automatische Positionierung
     .keywords = position positionierung platzieren platzierung automatisch auto signaturblock lage sofort signieren
 ng-ui-set-auto-position-hint = Der Signaturblock wird beim Öffnen automatisch platziert und das Dokument ist sofort bereit zum Signieren. Die Lage lässt sich bei Bedarf trotzdem ändern.
+# „Vor überdecktem Inhalt warnen“ (signature.warn_overlap, ADR 0004 Nachtrag 35)
+ng-ui-set-warn-overlap = Vor überdecktem Inhalt warnen
+    .keywords = überdeckung überdeckt verdeckt inhalt text bild warnung warnen hinweis ignorieren signaturblock freie fläche
+ng-ui-set-warn-overlap-hint = PIDA weist darauf hin, wenn der Signaturblock Text oder Bilder der Seite verdeckt.
 
 ## Einstellungen › Signiermittel
 

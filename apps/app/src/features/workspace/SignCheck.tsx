@@ -9,20 +9,22 @@ import { Button } from '../../ui/controls';
 import { DialogHeader, ModalShell } from '../../ui/Dialog';
 import { IconAlert, IconSignature } from '../../ui/Icons';
 import { formatMm } from '../accessibility';
+import { useOverlapOptions } from './overlap';
 import { announceText, blockTotal, overlapState } from './placement';
 import { chipLabel } from './signers';
 
 export function SignCheck({ doc, onCancel, onSign }: { doc: DocumentView; onCancel: () => void; onSign: () => void }) {
   const { t, view } = useApp();
   const signer = view.signers.options.find((o) => o.backend === view.signers.selected);
-  const overlap = overlapState(doc);
+  const overlapOptions = useOverlapOptions(doc);
+  const overlap = overlapState(doc, overlapOptions);
   return (
     <ModalShell onClose={onCancel} size="md" className="sign-check">
       <DialogHeader title={t.t('ng-ui-insp-check-title')} icon={<IconSignature size={20} />} onClose={onCancel} />
       <div className="confirm-body">
         <dl className="sign-check-list">
           <dt>{t.t('ng-ui-insp-check-placement')}</dt>
-          <dd data-testid="sign-check-placement">{announceText(t, doc, [], 'detailed')}</dd>
+          <dd data-testid="sign-check-placement">{announceText(t, doc, [], 'detailed', overlapOptions)}</dd>
           <dt>{t.t('ng-ui-insp-check-block')}</dt>
           <dd>
             {doc.invisible

@@ -30,6 +30,7 @@ import { tileScale } from '../../core/bridge';
 import type { DocumentView, GuideKind, GuideView, RectPt } from '../../core/types';
 import { useModKey } from '../../ui/controls';
 import { IconAlert, IconCheck, IconGrip, IconLock, IconClose, IconPen, IconQr } from '../../ui/Icons';
+import { useOverlapOptions } from './overlap';
 import {
   activeBlock,
   blockItems,
@@ -127,6 +128,7 @@ export function Pages({
   onSnap: (snapped: GuideKind[]) => void;
 }) {
   const { t, bridge, dispatch } = useApp();
+  const overlapOptions = useOverlapOptions(doc);
   const { mod, enter } = useModKey();
   const helpId = useId();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -333,7 +335,7 @@ export function Pages({
   const stickerPage = draft ? draft.page : placementPage;
   const stickerRect: RectPt | null = draft ? (draft.target?.rect ?? placementRect(draft.x, draft.y, block.width, block.height)) : doc.sticker;
   const inField = draft ? !!draft.target : doc.target.kind !== 'free';
-  const overlap = draft ? null : overlapState(doc);
+  const overlap = draft ? null : overlapState(doc, overlapOptions);
   const box = stickerRect ? rectToBox(stickerRect, pageH(stickerPage), scale) : null;
   // Vorschau in der Darstellungsgröße: im Feld verkleinert der Kern den Block proportional (nie vergrößert).
   // Maßgeblich ist das größere der beiden Achsenverhältnisse (die geringere Verkleinerung), damit keine Achse

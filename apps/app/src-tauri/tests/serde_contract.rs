@@ -939,6 +939,7 @@ fn document(phase: DocumentPhase, origin: PlacementOrigin, target: PlacementTarg
             free_targets: 1,
         }),
         can_undo_placement: false,
+        warn_overlap: true,
     }
 }
 
