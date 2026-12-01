@@ -4022,7 +4022,7 @@ Nachgeschärft nach 0.9.6 (1.12.2026, Rückmeldung vom iPhone: die Kartenansicht
 - Nach dem Signieren eines einzelnen Stapeldokuments öffnet sich das nächste statt der Seite. Ausnahmen bleiben
   „Abbrechen“ beim Laden und „Alle signieren“.
 
-Geändert mit 0.9.8 (1.12.2026, Rückmeldungen vom iPhone):
+Geändert mit 0.9.9 (1.12.2026, Rückmeldungen vom iPhone; 0.9.8 wurde nicht veröffentlicht):
 - **„PDF hinzufügen“ öffnet das neue Dokument** (bei mehreren das erste neue) statt im bisherigen zu bleiben
   (Nachtrag 32 sah „bleiben“ vor): Wer ein PDF hinzufügt, will es sehen. Die Platzierung des bisherigen Dokuments
   bleibt dessen Plan. Kam kein Dokument dazu (Duplikate) oder lässt sich das neue nicht öffnen, bleibt bzw. öffnet
