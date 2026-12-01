@@ -438,6 +438,27 @@ describe('Umschalter mit Vorschauen', () => {
     expect(sessions(mock.dispatched)).toEqual([]);
   });
 
+  it('die Karte des offenen Dokuments zeigt dessen Stand aus dem Arbeitsbereich: „Bereit“ bzw. nach eigenem Platzieren „Positioniert“', async () => {
+    const base = stackView();
+    const auto = renderApp({ view: base });
+    let dialog = await open(auto.user);
+    let card = within(dialog).getByRole('button', { name: 'Vertrag.pdf, geöffnet' }).closest('li') as HTMLElement;
+    expect(within(card).getByText('Bereit')).toBeInTheDocument();
+    expect(within(card).getByText('automatisch platziert')).toBeInTheDocument();
+    auto.unmount();
+
+    // im Arbeitsbereich von Hand platziert – der Kern führt den Eintrag bis zum Zurücklegen noch als „Bereit“
+    const doc = base.document;
+    if (!doc) throw new Error('Testzustand ohne Dokument');
+    const placed = { ...doc, origin: 'user' as const, detection: doc.detection ? { ...doc.detection, auto_placed: false } : doc.detection };
+    const manual = renderApp({ view: { ...base, document: placed } });
+    dialog = await open(manual.user);
+    card = within(dialog).getByRole('button', { name: 'Vertrag.pdf, geöffnet' }).closest('li') as HTMLElement;
+    expect(within(card).getByText('Positioniert')).toBeInTheDocument();
+    expect(within(card).getByText(`Seite ${placed.placement.page_index + 1}, selbst platziert`)).toBeInTheDocument();
+    expect(within(card).queryByText('Bereit')).toBeNull();
+  });
+
   it('von Hand platziertes offenes Dokument: „automatisch positionieren“ fragt nach, obwohl der Kern es noch nicht zählt', async () => {
     const base = stackView();
     const { mock, user } = renderApp({ view: { ...base, document: base.document ? { ...base.document, origin: 'user', detection: base.document.detection ? { ...base.document.detection, auto_placed: false } : base.document.detection } : base.document } });
