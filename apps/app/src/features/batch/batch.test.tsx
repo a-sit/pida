@@ -199,7 +199,7 @@ describe('Stapelübersicht (E2.1)', () => {
     expect(await screen.findByText('24 Dokumente: Jedes Dokument wird einzeln in der App bestätigt.')).toBeInTheDocument();
   });
 
-  it('mehrere abgelegte Dateien werden zum Stapel: das erste Dokument öffnet sich („1 von 2“); weitere kommen dazu', async () => {
+  it('mehrere abgelegte Dateien werden zum Stapel: das erste Dokument öffnet sich („1 von 2“); weitere kommen dazu, das neue öffnet sich', async () => {
     const { mock } = renderApp({ settings: settings() });
     await screen.findByRole('heading', { level: 1, name: 'Was möchten Sie signieren?' });
     act(() => mock.simulateFileDrag({ type: 'drop', paths: [`${DIR}/Rechnung_1.pdf`, `${DIR}/Rechnung_2.pdf`], x: 1, y: 1 }));
@@ -210,8 +210,12 @@ describe('Stapelübersicht (E2.1)', () => {
     await screen.findByRole('application', { name: 'Signaturblock' });
     // doppelte Datei zählt nicht doppelt
     act(() => mock.simulateFileDrag({ type: 'drop', paths: [`${DIR}/Rechnung_3.pdf`, `${DIR}/Rechnung_1.pdf`], x: 1, y: 1 }));
-    expect(await within(banner).findByRole('button', { name: /^Dokument 1 von 3/ })).toBeInTheDocument();
-    expect((await mock.view()).batch?.items.map((i) => i.name)).toEqual(['Rechnung_1.pdf', 'Rechnung_2.pdf', 'Rechnung_3.pdf']);
+    // „PDF hinzufügen“ aus dem offenen Dokument: das neue Dokument öffnet sich
+    expect(await within(banner).findByRole('button', { name: /^Dokument 3 von 3/ })).toBeInTheDocument();
+    expect(within(banner).getByText('Rechnung_3.pdf')).toBeInTheDocument();
+    const v = await mock.view();
+    expect(v.batch?.items.map((i) => i.name)).toEqual(['Rechnung_1.pdf', 'Rechnung_2.pdf', 'Rechnung_3.pdf']);
+    expect(v.document?.doc.id).toBe(v.batch?.items[2]?.doc);
   });
 
   it('die Oberfläche startet schon mit einem Stapel (App mit mehreren Dateien geöffnet, Oberfläche neu geladen): gleich das erste Dokument', async () => {
@@ -288,6 +292,22 @@ describe('Stapelübersicht (E2.1)', () => {
     await reopened('Angebot_2026-118.pdf');
     expect(within(switcherList()).queryByText('Vertrag.pdf')).toBeNull();
     expect((await mock.view()).batch?.items.map((i) => i.name)).toEqual(names.slice(0, 3));
+  });
+
+  it('Warnung bestätigt („Trotzdem signieren“): die Karte des offenen Dokuments zeigt im Umschalter kein „Prüfen“ mehr', async () => {
+    const { list, user } = await openBatch({ warnings: ['pdf-usage-rights'] });
+    await user.click(within(row(list, 'Angebot_2026-118.pdf')).getByRole('button', { name: 'Prüfen' }));
+    // noch in der Warnung: der Eintrag gilt weiter als „Bitte prüfen“
+    await user.click(await screen.findByRole('button', { name: 'Trotzdem signieren' }));
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    await user.click(await screen.findByTestId('stack-count'));
+    const dialog = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+    const cards = within(dialog).getByRole('list', { name: 'Dokumente im Stapel' });
+    const current = row(cards, 'Angebot_2026-118.pdf');
+    expect(within(current).getByRole('button', { name: 'Angebot_2026-118.pdf, geöffnet' })).toBeInTheDocument();
+    expect(within(current).queryByRole('button', { name: 'Prüfen' })).toBeNull();
+    // die anderen Einträge mit Warnung behalten „Prüfen“
+    expect(within(cards).getAllByRole('button', { name: 'Prüfen' }).length).toBeGreaterThan(0);
   });
 
   it('Analysewarnung im Stapel: „Bitte prüfen“, einzeln öffnen und bestätigen, zurück → bereit (wie der Kern: ohne eigenen Plan)', async () => {

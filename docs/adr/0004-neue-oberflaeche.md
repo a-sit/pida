@@ -4022,6 +4022,18 @@ Nachgeschärft nach 0.9.6 (1.12.2026, Rückmeldung vom iPhone: die Kartenansicht
 - Nach dem Signieren eines einzelnen Stapeldokuments öffnet sich das nächste statt der Seite. Ausnahmen bleiben
   „Abbrechen“ beim Laden und „Alle signieren“.
 
+Geändert mit 0.9.8 (1.12.2026, Rückmeldungen vom iPhone):
+- **„PDF hinzufügen“ öffnet das neue Dokument** (bei mehreren das erste neue) statt im bisherigen zu bleiben
+  (Nachtrag 32 sah „bleiben“ vor): Wer ein PDF hinzufügt, will es sehen. Die Platzierung des bisherigen Dokuments
+  bleibt dessen Plan. Kam kein Dokument dazu (Duplikate) oder lässt sich das neue nicht öffnen, bleibt bzw. öffnet
+  sich das bisherige.
+- In den nativen Apps antwortet der Kern auf `open_files`, bevor er die Dateien übernommen hat; der Stapel erscheint
+  erst danach (im Browser sofort). Die Oberfläche merkt sich das Hinzufügen (`addIntent`) und öffnet das neue
+  Dokument, sobald der Stapel da ist – nur wenn wirklich eines dazukam.
+- Schmal steht der Verweis „Alle n Dokumente im Stapel“ als eigene Zeile unter „Signieren“.
+- Die Karte des offenen Dokuments zeigt im Umschalter kein „Prüfen“ mehr, sobald dessen Warnung bestätigt ist (der
+  Kern führt den Eintrag bis zum Zurücklegen als „Bitte prüfen“).
+
 Tests: `features/batch/batch.test.tsx`, `features/stack/stack.test.tsx`, `features/start/parked.test.tsx`,
 `app/home.test.tsx`, `app/multi.test.tsx`, `app/RealCoreBatch.test.tsx`, `styles/mobile-css.test.ts`.
 
