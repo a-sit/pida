@@ -4036,5 +4036,18 @@ nur auf die Release-Seite zu verweisen (Nachtrag 21). Begonnen wird mit Windows 
   nicht (der Netzteil liefert die Antwort als Ganzes).
 - Außerdem: Die rot-weiß-rote Linie an der Oberkante der Kopfzeile entfällt (auf Weiß las sie sich als Doppellinie).
 
+Nachgeschärft nach dem Code-Review (1.12.2026):
+- **Signatur an den Dateinamen gebunden:** `verify_package` verlangt im mitsignierten Vermerk `file:<Dateiname>`. Der
+  Name trägt Version und Plattform – ein älteres, gültig signiertes Paket lässt sich nicht unter dem Namen einer
+  neueren Version unterschieben (kein Zurückstufen). Version 0.9.5 selbst prüft das noch nicht.
+- **Nie während einer Signatur neu starten:** Läuft beim Ende des Downloads eine Signatur, wird nicht installiert
+  (`ng-update-install-busy`, „Erneut versuchen“).
+- **macOS:** Ließe sich die alte App nach einem gescheiterten Tausch nicht zurückholen, bleibt der Arbeitsordner mit
+  ihr stehen; Reste früherer Läufe werden sonst aufgeräumt. **Windows:** Angebot nur, wenn die Nutzerin in den
+  Installationsordner schreiben darf.
+- **Workflow:** Signieren (`update-signatures`, mit Schlüssel, ohne Rust-Build) und Prüfen (`update-verify`, ohne
+  Schlüssel) sind getrennt; Tag und Version müssen übereinstimmen; das Artefakt `pida-update-packages` enthält genau
+  die Dateien fürs Release.
+
 Tests: `crates/core-api/tests/update_install.rs`, `apps/app/src-tauri/src/selfupdate.rs`,
 `features/start/start.test.tsx`, `features/settings/about.test.tsx`, `core/contract.test.ts`.

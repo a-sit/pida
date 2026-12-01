@@ -821,6 +821,7 @@ ng-ui-about-logo = PIDA-Symbol
 ng-ui-about-version-date = Version { $version } · { $date }
 ## Update in der App (ADR 0004 Nachtrag 34): Gründe des Kerns nach „Update nicht möglich: “ (klein, ohne Punkt)
 ng-update-install-signature = die Signatur des Update-Pakets ist ungültig – es wurde verworfen
+ng-update-install-busy = gerade wird signiert – bitte danach erneut versuchen
 ng-update-install-failed = die Installation ist hier nicht möglich (Rechte oder Speicherplatz); bitte von der Release-Seite installieren
 ng-ui-update-install-now = Jetzt aktualisieren
 ng-ui-update-install-retry = Erneut versuchen

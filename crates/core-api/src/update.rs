@@ -111,6 +111,8 @@ pub const MSG_FAILED_SERVER: &str = "ng-update-failed-server";
 pub const MSG_FAILED_INVALID: &str = "ng-update-failed-invalid";
 /// Grund: Die Signatur des Update-Pakets ist ungültig bzw. fehlt – das Paket wird verworfen.
 pub const MSG_INSTALL_SIGNATURE: &str = "ng-update-install-signature";
+/// Grund: Gerade wird signiert – ein Neustart würde die Signatur abbrechen.
+pub const MSG_INSTALL_BUSY: &str = "ng-update-install-busy";
 /// Grund: Das geprüfte Paket ließ sich nicht installieren (Rechte, Speicherplatz, Installationsart).
 pub const MSG_INSTALL_FAILED: &str = "ng-update-install-failed";
 
@@ -453,7 +455,8 @@ pub trait UpdateTransport: Send + Sync {
     async fn fetch(&self, config: &NetConfig, request: Request) -> Result<Response, NetError>;
 }
 
-/// `pida-net` mit `Purpose::UpdateCheck` (ohne Cookies, Redirects, nur `https`, Proxy der Einstellungen).
+/// `pida-net` mit `Purpose::UpdateCheck` (ohne Cookies, Redirects, nur `https`, Proxy der Einstellungen) – für die
+/// Prüfung der Releases und für das Laden eines Update-Pakets (Nachtrag 34).
 #[derive(Debug, Default, Clone, Copy)]
 pub struct NetTransport;
 
@@ -553,7 +556,11 @@ pub fn package_url(version: &str, name: &str) -> Option<Url> {
 
 /// Prüft die Signatur eines Pakets: `signature` ist der Inhalt der `.sig`-Datei (Base64 einer Minisign-Signatur,
 /// wie sie `tauri signer sign` schreibt), `public_key` Base64 der Minisign-Schlüsseldatei.
-pub fn verify_package(data: &[u8], signature: &str, public_key: &str) -> bool {
+///
+/// Die Signatur gilt nur für **diese Datei unter diesem Namen**: Der mitsignierte Vermerk („trusted comment“) muss
+/// `file:<file_name>` nennen. Der Name enthält Version und Plattform – ein älteres, korrekt signiertes Paket lässt
+/// sich so nicht unter dem Namen einer neueren Version unterschieben (kein Zurückstufen).
+pub fn verify_package(data: &[u8], signature: &str, public_key: &str, file_name: &str) -> bool {
     use base64::Engine as _;
     let decode = |s: &str| {
         let bytes = base64::engine::general_purpose::STANDARD.decode(s.trim()).ok()?;
@@ -564,7 +571,11 @@ pub fn verify_package(data: &[u8], signature: &str, public_key: &str) -> bool {
     else {
         return false;
     };
-    key.verify(data, &sig, true).is_ok()
+    let named = format!("file:{file_name}");
+    if file_name.is_empty() || !sig.trusted_comment().split('\t').any(|field| field == named) {
+        return false;
+    }
+    key.verify(data, &sig, false).is_ok()
 }
 
 async fn fetch_file(transport: &dyn UpdateTransport, config: &NetConfig, url: Url) -> Result<Vec<u8>, &'static str> {
@@ -601,7 +612,7 @@ pub async fn download_package(
     let signature = String::from_utf8(signature).map_err(|_| MSG_INSTALL_SIGNATURE)?;
     let large = NetConfig { request_timeout: Some(PACKAGE_TIMEOUT), max_body: MAX_PACKAGE_BYTES, ..net_config(proxy) };
     let data = fetch_file(transport, &large, package_url).await?;
-    if !verify_package(&data, &signature, public_key) {
+    if !verify_package(&data, &signature, public_key, &name) {
         tracing::warn!(bytes = data.len(), "Update-Paket: Signatur ungültig – verworfen");
         return Err(MSG_INSTALL_SIGNATURE);
     }
@@ -767,6 +778,10 @@ impl UpdateState {
         }
         let cache_file = cache_dir.join(CACHE_FILE);
         let cache = if transport.is_some() { load_cache(&cache_file) } else { CacheFile::default() };
+        // ein Paket aus einem früheren Lauf (installiert bzw. abgebrochen) wird nicht mehr gebraucht
+        if transport.is_some() {
+            let _ = pida_fs::remove_dir_all(cache_dir.join(PACKAGE_DIR));
+        }
         let checked = parse_time(cache.checked_at.as_deref());
         let outcome = checked.map(|at| Outcome::Checked {
             releases: cache
@@ -1013,6 +1028,16 @@ impl CoreTask {
         packages.has(target).then_some((target, latest))
     }
 
+    /// Läuft gerade eine Signatur (auch im Stapel bzw. beim Fortsetzen)? Dann wird nicht neu gestartet.
+    fn signing_in_progress(&self) -> bool {
+        matches!(
+            self.state,
+            pida_workflow::State::Signing { .. }
+                | pida_workflow::State::BatchSigning { .. }
+                | pida_workflow::State::Resuming { .. }
+        )
+    }
+
     /// `ViewState::update_install`.
     pub(crate) fn update_install_view(&self) -> Option<UpdateInstallView> {
         let view = |version: &str, state, reason: Option<&str>| UpdateInstallView {
@@ -1039,8 +1064,14 @@ impl CoreTask {
         }
         let Some((target, version)) = self.self_update_offer() else {
             tracing::debug!("Update in der App hier nicht möglich – ignoriert");
+            // ein früherer Fehlversuch ohne Angebot (Version zurückgezogen, Richtlinie): kein toter Knopf
+            self.updates.install = InstallState::Idle;
             return;
         };
+        if self.signing_in_progress() {
+            tracing::debug!("Update in der App: während des Signierens nicht – ignoriert");
+            return;
+        }
         let Some(transport) = self.updates.transport.clone() else { return };
         self.updates.install_generation += 1;
         self.updates.install = InstallState::Downloading { version: version.clone() };
@@ -1081,6 +1112,12 @@ impl CoreTask {
             self.updates.install = fail(MSG_INSTALL_FAILED);
             return;
         };
+        // Der Download kann Minuten dauern: Läuft inzwischen eine Signatur, wird nicht neu gestartet
+        if self.signing_in_progress() {
+            tracing::info!("Update geladen, aber es wird gerade signiert – nicht installiert");
+            self.updates.install = fail(MSG_INSTALL_BUSY);
+            return;
+        }
         // nur das eine, geprüfte Paket im Ordner (ein älteres bzw. abgebrochenes fällt weg)
         let dir = self.updates.package_dir.clone();
         let path = dir.join(target.package_name(version));

@@ -821,6 +821,7 @@ ng-ui-about-logo = PIDA symbol
 ng-ui-about-version-date = Version { $version } · { $date }
 ## In-app update (ADR 0004 addendum 34): reasons from the core after "Update not possible: " (lower case, no full stop)
 ng-update-install-signature = the signature of the update package is invalid – it was discarded
+ng-update-install-busy = a signature is in progress – please try again afterwards
 ng-update-install-failed = installing is not possible here (permissions or disk space); please install from the release page
 ng-ui-update-install-now = Update now
 ng-ui-update-install-retry = Try again
