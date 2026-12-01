@@ -108,8 +108,8 @@ export function isCommandEnabled(id: CommandId, view: ViewState): boolean {
 }
 
 /**
- * „PDF hinzufügen“ (Palette, ADR 0004 Nachtrag 9): zu einem Dokument im Arbeitsbereich (wie „Weitere PDFs
- * hinzufügen“ in der Kopfzeile) bzw. in die Stapelübersicht; nicht im Lauf.
+ * „PDF hinzufügen“ (Palette, ADR 0004 Nachtrag 9 und 32): zu einem Dokument im Arbeitsbereich (wie der runde
+ * Plus-Knopf) bzw. in die Kartenansicht des Stapels; nicht im Lauf.
  */
 function addAvailable(view: ViewState): boolean {
   const doc = view.document;

@@ -4001,6 +4001,15 @@ Anlass (Rückmeldung des Auftraggebers nach Nachtrag 32): Neben dem Umschalter g
 - Entfallen: die Zeilenliste samt Stilen, „Stapelübersicht“ im Umschalter, der Textknopf „Entfernen“ abgelehnter
   Einträge (jetzt der Papierkorb jeder Karte).
 
+Nachgeschärft nach dem Code-Review (1.12.2026):
+- „Abbrechen“ beim Laden eines Stapeldokuments führt in die Kartenansicht; die Automatik öffnet es nicht erneut.
+- Entfernen und automatische Positionierung lassen den Umschalter offen (das Ergebnis bleibt sichtbar); nur ein
+  Dokumentwechsel schließt ihn. Die Maske endet erst, wenn die Ansicht das Dokument verlassen hatte – auch beim
+  Hinzufügen aus einem Dokument, das schon im Stapel ist, erscheint die Kartenansicht nicht.
+- Nach einem Wechsel steht der Tastaturfokus wieder auf dem Zähler der Kopfzeile.
+- „Alle signieren (n)“ im Umschalter zählt das offene Dokument nur, wenn es bearbeitet wird; der Wunsch verfällt nach
+  drei Sekunden. ⌘/Strg+B schließt den Umschalter nicht, solange eine Rückfrage darüber liegt.
+
 Tests: `features/batch/batch.test.tsx`, `features/stack/stack.test.tsx`, `features/start/parked.test.tsx`,
 `app/home.test.tsx`, `app/multi.test.tsx`, `app/RealCoreBatch.test.tsx`, `styles/mobile-css.test.ts`.
 

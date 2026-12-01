@@ -1,8 +1,9 @@
 /*
- * Stapel (aus dem Prototyp, `styles/views.css` Abschnitt „Stapel“, ADR 0004 §4.2): Kopf mit Konto-Chip und
- * „Alle signieren“, Liste mit Miniatur, Status und Aktion, Fortschritt, Zusammenfassung. Ergänzt: Schätzung
- * und Speicherort unter dem Kopf, Startdialog (Ordnerwahl, vorhandene Dateien), Miniaturen des Kerns
- * (`pida-render://thumb`), Zielgrößen für Fingerbedienung, schmale Ansichten wie im Prototyp.
+ * Stapel als Kartenansicht (ADR 0004 §4.2, Nachtrag 32 und 33): Karten je Dokument mit Vorschau des Kerns
+ * (`pida-render://thumb`), Status und Papierkorb, Karte „Neu“; darunter Schätzung, Speicherort, automatische
+ * Positionierung, Konto-Chip und „Alle signieren“; im Lauf Fortschritt, danach Zusammenfassung. Dieselbe Ansicht als
+ * Seite (`is-page`) und als Umschalter im Dialog (`is-overlay`). Dazu der Startdialog (Ordnerwahl, vorhandene
+ * Dateien) und die schmalen Ansichten.
  */
 .batch-view {
   display: grid;
@@ -22,6 +23,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--sp-2);
 }
 .batch-actions .signer-chip {
@@ -214,15 +216,12 @@ button.batch-card-main[data-disabled] {
   border-color: var(--c-accent);
   background: var(--c-accent-soft);
 }
-.batch-actions {
-  justify-content: flex-end;
-}
-
 /* Umschalter über dem Arbeitsbereich: dieselbe Ansicht im Dialog */
 .batch-view.is-overlay {
   max-width: none;
   margin: 0;
-  padding: 0 0 var(--sp-5);
+  /* unten kein Abstand: dort haftet die Leiste mit „Alle signieren“ */
+  padding: 0;
   gap: var(--sp-4);
   overflow: auto;
 }
@@ -302,9 +301,11 @@ button.batch-card-main[data-disabled] {
   .batch-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* die Vorschau schrumpft mit der Spalte (320-px-Telefone), Seitenverhältnis A4 */
   .batch-thumb {
-    width: 108px;
-    height: 153px;
+    width: min(108px, 100%);
+    height: auto;
+    aspect-ratio: 120 / 170;
   }
 }
 @media (forced-colors: active) {
@@ -323,7 +324,4 @@ button.batch-card-main[data-disabled] {
   padding: var(--sp-3) var(--sp-5);
   border-top: 1px solid var(--c-border);
   background: var(--c-surface);
-}
-.batch-view.is-overlay {
-  padding-bottom: 0;
 }

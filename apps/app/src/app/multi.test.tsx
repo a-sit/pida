@@ -56,7 +56,7 @@ describe('Mehrfachauswahl: alle Einstiege schicken alle Pfade', () => {
     expect(mock.pickFilesCalls.map((c) => c.multiple)).toEqual([true, true]);
   });
 
-  it('runder Plus-Knopf „PDF hinzufügen“ in der Stapelübersicht und im Arbeitsbereich', async () => {
+  it('„PDF hinzufügen“: Karte „Neu“ in der Kartenansicht des Stapels, runder Plus-Knopf im Arbeitsbereich', async () => {
     const batch = renderApp({ view: batchOverview(batchData({ items: [batchItem()] })), pickFilesResult: PICKED });
     await batch.user.click(await screen.findByRole('button', { name: 'PDF hinzufügen' }));
     await waitFor(() => expect(opened(batch.mock.dispatched)).toEqual([{ type: 'open_files', paths: PICKED }]));

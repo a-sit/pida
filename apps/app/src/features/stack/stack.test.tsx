@@ -238,24 +238,48 @@ describe('Umschalter mit Vorschauen', () => {
     expect(sessions(mock.dispatched)).toEqual([]);
   });
 
-  it('Entfernen und „automatisch positionieren“ aus dem Umschalter: zurück, Ereignis, Dokument wieder öffnen', async () => {
+  it('Entfernen und „automatisch positionieren“ aus dem Umschalter: Ereignisfolge zurück – Ereignis – wieder öffnen; der Umschalter bleibt offen', async () => {
     const { mock, user } = renderApp({ view: stackView() });
     const stackEvents = () => mock.dispatched.filter((e) => e.type !== 'inspect_pages');
-    let dialog = await open(user);
+    const dialog = await open(user);
     await user.click(within(dialog).getByRole('button', { name: '„Angebot.pdf“ aus dem Stapel entfernen' }));
     await waitFor(() => expect(stackEvents()).toEqual([{ type: 'back_to_batch' }, { type: 'remove_from_batch', doc: 1 }, { type: 'open_batch_item', doc: DOC.id }]));
-    // das offene Dokument entfernt: weiter mit dem nächsten, das sich öffnen lässt (hier das vorige, „Auftrag.pdf“)
+    // das Ergebnis soll sichtbar bleiben: kein Schließen
+    expect(screen.getByRole('dialog', { name: 'Dokumente im Stapel' })).toBeInTheDocument();
     mock.dispatched.length = 0;
-    dialog = (await screen.findByRole('dialog', { name: 'Dokumente im Stapel' }).catch(() => null)) ?? (await open(user));
-    await user.click(within(dialog).getByRole('button', { name: '„Vertrag.pdf“ aus dem Stapel entfernen' }));
-    await waitFor(() => expect(stackEvents()).toEqual([{ type: 'back_to_batch' }, { type: 'remove_from_batch', doc: DOC.id }, { type: 'open_batch_item', doc: 2 }]));
-    mock.dispatched.length = 0;
-    dialog = (await screen.findByRole('dialog', { name: 'Dokumente im Stapel' }).catch(() => null)) ?? (await open(user));
     await user.click(within(dialog).getByRole('switch', { name: 'Für diesen Stapel automatisch positionieren' }));
     await waitFor(() =>
       expect(stackEvents()).toEqual([{ type: 'back_to_batch' }, { type: 'set_batch_auto_position', enabled: true, replace_manual: false }, { type: 'open_batch_item', doc: DOC.id }]),
     );
+    expect(screen.getByRole('dialog', { name: 'Dokumente im Stapel' })).toBeInTheDocument();
+    // das offene Dokument entfernt: der Umschalter schließt, weiter mit dem nächsten, das sich öffnen lässt (hier
+    // das vorige, „Auftrag.pdf“)
+    mock.dispatched.length = 0;
+    await user.click(within(dialog).getByRole('button', { name: '„Vertrag.pdf“ aus dem Stapel entfernen' }));
+    await waitFor(() => expect(stackEvents()).toEqual([{ type: 'back_to_batch' }, { type: 'remove_from_batch', doc: DOC.id }, { type: 'open_batch_item', doc: 2 }]));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dokumente im Stapel' })).not.toBeInTheDocument());
     expect(sessions(mock.dispatched)).toEqual([]);
+  });
+
+  it('Mock-Kern: Entfernen im Umschalter wirkt und bleibt sichtbar; ein zweites Hinzufügen aus dem Stapel bleibt im Dokument', async () => {
+    const { mock, user } = renderApp({ scenario: 'contract', pickFilesResult: [`${DIR}/Angebot.pdf`, `${DIR}/Auftrag.pdf`] });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    await user.click(await fab());
+    await user.click(await within(header()).findByRole('button', { name: /^Dokument 1 von 3/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+    await user.click(await within(dialog).findByRole('button', { name: '„Auftrag.pdf“ aus dem Stapel entfernen' }));
+    await waitFor(async () => expect((await mock.view()).batch?.items.map((i) => i.name)).toEqual(['Vertrag.pdf', 'Angebot.pdf']));
+    const still = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+    await waitFor(() => expect(within(still).queryByText('Auftrag.pdf')).not.toBeInTheDocument());
+    expect(within(still).getByText('Angebot.pdf')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(await within(header()).findByRole('button', { name: /^Dokument 1 von 2/ })).toBeInTheDocument();
+    // noch einmal hinzufügen (jetzt aus einem Dokument des Stapels): wieder im selben Dokument, nie die Kartenansicht
+    await fab();
+    act(() => mock.simulateFileDrag({ type: 'drop', paths: [`${DIR}/Vollmacht.pdf`], x: 300, y: 300 }));
+    expect(await within(header()).findByRole('button', { name: /^Dokument 1 von 3/ })).toBeInTheDocument();
+    expect(within(header()).getByText('Vertrag.pdf')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: /Dokumente$/ })).not.toBeInTheDocument();
   });
 
   it('Mock-Kern: „Alle signieren“ löst ohne offenes Dokument aus – dieselbe Kartenansicht als Seite, Start wie gewohnt', async () => {

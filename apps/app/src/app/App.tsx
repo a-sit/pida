@@ -8,7 +8,8 @@
  *
  * Shell-Dienste: Dateiauswahl (Desktop-Dialog bzw. Mobile-Picker), Drag & Drop über die Fenster-Ereignisse
  * (Pfade; in den Arbeitsbereich abgelegt wie der Plus-Knopf „PDF hinzufügen“), Tastenkürzel ⌘/Strg+O
- * (Öffnen), ⌘/Strg+↵ (Signieren – eine ausdrückliche Aktion, A1), ⌘/Strg+B (Zum Stapel bzw. Zurück zum Stapel),
+ * (Öffnen), ⌘/Strg+↵ (Signieren – eine ausdrückliche Aktion, A1), ⌘/Strg+B (Umschalter der Dokumente im Stapel,
+ * sonst Zum Stapel bzw. Zurück zum Stapel),
  * ⌘/Strg+, (Einstellungen), ⌘/Strg+K und „?“ (sobald die Palette da ist), Zugriffstasten (Alt+Taste bzw. ⌃⌥+Taste),
  * Farbschema, Fokus beim Ansichtswechsel. Der Kern bleibt maßgeblich: Freigaben kommen aus
  * `ViewState::actions`. Bei geparkter Arbeit („Zur Startseite“, ADR 0004 Nachtrag 10) fragen gewählte bzw.
@@ -278,9 +279,16 @@ export function App({
   // (seine Platzierung ist der Plan des Eintrags), man bleibt also im Dokument und sieht nur den Zähler „1 von n“.
   // Die Übersicht dazwischen bleibt unsichtbar (`switching`).
   const [switching, setSwitching] = useState<DocId | null>(null);
+  // seit Beginn des Wechsels hat die Ansicht das Dokument verlassen (sonst gälte ein Wechsel „zurück ins selbe
+  // Dokument“ sofort als angekommen und die Kartenansicht dazwischen blitzte auf)
+  const maskAway = useRef(false);
+  const beginMask = useCallback((doc: DocId) => {
+    maskAway.current = false;
+    setSwitching(doc);
+  }, []);
   const addAndStay = useCallback(
     async (paths: string[], stay: DocId) => {
-      setSwitching(stay);
+      beginMask(stay);
       let reopened = false;
       if (await dispatch({ type: 'open_files', paths, mode: 'add' })) {
         const v = await bridge.view().catch(() => null);
@@ -290,7 +298,7 @@ export function App({
       }
       if (!reopened) setSwitching(null);
     },
-    [bridge, dispatch],
+    [bridge, dispatch, beginMask],
   );
   const docRef = useRef<ViewState['document']>(null);
   docRef.current = current.document ?? null;
@@ -373,31 +381,38 @@ export function App({
   }, []);
 
   // --- Stapel im Arbeitsbereich (ADR 0004 Nachtrag 32) -------------------------------------------
-  // Dokument wechseln = „Zurück zum Stapel“ + „Eintrag öffnen“. Bis das neue Dokument lädt bzw. offen ist, bleibt
-  // die Übersicht dazwischen unsichtbar (`switching` = Ziel des Wechsels; verfällt nach kurzer Zeit von selbst).
+  // Was der Kern nur ohne offenes Dokument annimmt, läuft als „Zurück zum Stapel“ + Ereignisse + „Eintrag öffnen“.
+  // Bis das Dokument wieder lädt bzw. offen ist, bleibt die Kartenansicht dazwischen unsichtbar (`switching` = Ziel;
+  // verfällt nach kurzer Zeit von selbst – der Kern verwirft unpassende Ereignisse ohne Fehler).
   const inOverview = useCallback(
     async (events: UiEvent[], reopen: DocId | null) => {
       const fromDoc = stayDoc() !== null;
-      if (reopen !== null) {
-        setOverlay(null);
-        setSwitching(reopen);
-      }
+      if (reopen !== null) beginMask(reopen);
       let ok = !fromDoc || (await dispatch({ type: 'back_to_batch' }));
       for (const event of events) ok = ok && (await dispatch(event));
       if (ok && reopen !== null) ok = await dispatch({ type: 'open_batch_item', doc: reopen });
       if (!ok) setSwitching(null);
     },
-    [dispatch],
+    [dispatch, beginMask],
   );
-  const switchDoc = useCallback((doc: DocId) => inOverview([], doc), [inOverview]);
+  // Dokument wechseln (Pfeile der Kopfzeile): der Umschalter schließt sich
+  const switchDoc = useCallback(
+    (doc: DocId) => {
+      setOverlay(null);
+      return inOverview([], doc);
+    },
+    [inOverview],
+  );
 
   // Mehrere PDFs auf einmal geöffnet bzw. ein geparkter Stapel fortgesetzt (Nachtrag 33): Statt der Kartenansicht
   // öffnet sich gleich das erste Dokument, das sich öffnen lässt – der Zähler „1 von n“ zeigt den Stapel. Das gilt
-  // bei jedem Eintritt in den Stapel, der nicht aus einem offenen Dokument kommt (Startseite, Laden, „Fertig“,
-  // Fehlerkarte …). Nach „Alle signieren“, nach einem Lauf (Zusammenfassung) und nach dem Schließen eines Dokuments
-  // bleibt die Kartenansicht stehen. Solange noch geprüft wird, wartet die Automatik; lässt sich kein Dokument
-  // öffnen, endet sie. Auch wenn die Oberfläche schon mit einem Stapel startet (`openStackOnStart`).
+  // bei jedem Eintritt in den Stapel, der nicht aus einem Dokument des Stapels kommt (Startseite, Laden mehrerer
+  // Dateien, „Fertig“, Fehlerkarte …). Nach „Alle signieren“, nach einem Lauf (Zusammenfassung), nach dem Schließen
+  // eines Dokuments und nach „Abbrechen“ beim Laden eines Stapeldokuments bleibt die Kartenansicht stehen. Solange
+  // noch geprüft wird, wartet die Automatik; lässt sich kein Dokument öffnen, endet sie. Auch wenn die Oberfläche
+  // schon mit einem Stapel startet (`openStackOnStart`).
   const prevMain = useRef<MainView>(main);
+  const hadOpenItem = useRef(false);
   const autoOpen = useRef(false);
   const batchIdle = main === 'batch' && !!current.batch && !current.batch.running && !current.batch.summary;
   const firstOpenable = batchIdle ? (current.batch?.items.find(isOpenable)?.doc ?? null) : null;
@@ -406,10 +421,15 @@ export function App({
     const from = prevMain.current;
     prevMain.current = main;
     if (main !== 'batch') autoOpen.current = false;
-    else if (from !== 'batch' && from !== 'workspace' && from !== 'warning' && (from !== 'starting' || openStackOnStart)) {
-      autoOpen.current = pendingSignAll.current === 0;
+    else if (from !== 'batch' && from !== 'workspace' && from !== 'warning' && !hadOpenItem.current && (from !== 'starting' || openStackOnStart)) {
+      autoOpen.current = true;
     }
   }, [main, openStackOnStart]);
+  // nach dem Effekt oben: der Stand der vorigen Ansicht (ein Dokument des Stapels war offen bzw. lud gerade)
+  const openItem = current.batch?.open_item ?? null;
+  useEffect(() => {
+    hadOpenItem.current = openItem !== null;
+  });
   useEffect(() => {
     if (!autoOpen.current || !batchIdle) return;
     if (firstOpenable !== null) {
@@ -417,38 +437,56 @@ export function App({
       void inOverview([], firstOpenable);
     } else if (!stillChecking) autoOpen.current = false;
   }, [batchIdle, firstOpenable, stillChecking, inOverview]);
-  const arrived = switching !== null && (main === 'workspace' || main === 'warning') && current.batch?.open_item === switching;
+
+  // Ende der Maske: das Ziel ist offen, nachdem die Ansicht das Dokument verlassen hatte – sonst nach kurzer Zeit.
+  // Danach steht der Tastaturfokus wieder auf dem Zähler der Kopfzeile (er war mit der Kopfzeile verschwunden).
+  const overlayRef = useRef(overlay);
+  overlayRef.current = overlay;
   useEffect(() => {
     if (switching === null) return undefined;
-    if (arrived) {
+    const inDoc = main === 'workspace' || main === 'warning';
+    if (!inDoc) maskAway.current = true;
+    else if (maskAway.current && openItem === switching) {
       setSwitching(null);
-      return undefined;
+      const id = setTimeout(() => {
+        const active = document.activeElement;
+        const lost = !active || active === document.body || active.id === 'main' || !active.isConnected;
+        if (lost && overlayRef.current === null) document.querySelector<HTMLElement>('[data-testid="stack-count"]')?.focus({ preventScroll: true });
+      }, 50);
+      return () => clearTimeout(id);
     }
-    const timer = setTimeout(() => setSwitching(null), 4000);
+    const timer = setTimeout(() => setSwitching(null), 2500);
     return () => clearTimeout(timer);
-  }, [switching, arrived]);
+  }, [switching, main, openItem]);
 
-  // „Alle signieren“ aus dem Umschalter: in die Übersicht und dort starten, sobald sie es freigibt (kurz gültig)
+  // „Alle signieren“ aus dem Umschalter: in die Kartenansicht ohne offenes Dokument und dort starten, sobald sie es
+  // freigibt – der Wunsch gilt nur kurz und verfällt, wenn sie es nicht tut (kein Dokument signierbar)
   const pendingSignAll = useRef(0);
   const signAllFromStack = useCallback(() => {
     setOverlay(null);
-    pendingSignAll.current = Date.now();
-    void dispatch({ type: 'back_to_batch' });
+    const stamp = Date.now();
+    pendingSignAll.current = stamp;
+    setTimeout(() => {
+      if (pendingSignAll.current === stamp) pendingSignAll.current = 0;
+    }, 3000);
+    void dispatch({ type: 'back_to_batch' }).then((ok) => {
+      if (!ok && pendingSignAll.current === stamp) pendingSignAll.current = 0;
+    });
   }, [dispatch]);
   const canStartBatch = main === 'batch' && current.actions.start_batch;
   useEffect(() => {
     if (!canStartBatch || pendingSignAll.current === 0) return;
-    const fresh = Date.now() - pendingSignAll.current < 3000;
     pendingSignAll.current = 0;
-    if (fresh) signHandler.current?.();
+    signHandler.current?.();
   }, [canStartBatch]);
 
-  // Umschalter nur mit Stapel: fällt der weg (Dokument geschlossen, Lauf), schließt er sich
+  // Umschalter nur mit Stapel: fällt der weg (Dokument geschlossen, Lauf), schließt er sich – nicht, während ein
+  // Ereignis aus dem Umschalter (Entfernen, automatische Positionierung) das Dokument kurz schließt und wieder öffnet
   const stack = stackInfo(current);
   const hasStack = stack !== null;
   useEffect(() => {
-    if (!hasStack) setOverlay((o) => (o === 'stack' ? null : o));
-  }, [hasStack]);
+    if (!hasStack && switching === null) setOverlay((o) => (o === 'stack' ? null : o));
+  }, [hasStack, switching]);
 
   // --- Drag & Drop -----------------------------------------------------------------------------
   const dropState = useRef({ current, dispatch, toast, addAndStay });
@@ -536,11 +574,14 @@ export function App({
       if (mod && !e.altKey && !e.shiftKey && k === 'b') {
         // ⌘/Strg+B = „Zum Stapel“ bzw. „Zurück zum Stapel“ (Freigabe `actions.show_batch` bzw. aus dem Stapel geöffnet)
         // mit mehreren Dokumenten im Stapel: Umschalter mit den Vorschauen auf und zu (Nachtrag 32)
-        if (stackInfo(v) && (o === 'stack' || !blocked)) {
+        // (zu nur, wenn kein weiterer Dialog darüber liegt, etwa eine Rückfrage)
+        const onlySwitcher = o === 'stack' && document.querySelectorAll('[data-modal-layer]').length <= 1;
+        if (stackInfo(v) && (onlySwitcher || !blocked)) {
           e.preventDefault();
           setOverlay(o === 'stack' ? null : 'stack');
           return;
         }
+        if (o === 'stack') return;
         const nav = batchNav(v);
         if (nav && !blocked) {
           e.preventDefault();
@@ -692,7 +733,7 @@ export function App({
             </Suspense>
           ) : null}
           {overlay === 'qr' ? <QrPlaceholderDialog onClose={() => setOverlay(null)} /> : null}
-          {overlay === 'stack' && stack && current.batch ? <StackSwitcher batch={current.batch} onClose={() => setOverlay(null)} /> : null}
+          {overlay === 'stack' && current.batch && (stack || switching !== null) ? <StackSwitcher batch={current.batch} onClose={() => setOverlay(null)} /> : null}
           <ShortcutsDialog isOpen={overlay === 'shortcuts'} onClose={() => setOverlay(null)} commands={commands} shortcuts={buildShortcuts(t, isMac)} />
           <Toasts toasts={toasts} onDismiss={dismiss} notices={current.notices} />
           {/* `data-live-announcer`: React Aria lässt die Region bei offenen Dialogen sichtbar (sonst inert, Ansagen gingen verloren) */}
