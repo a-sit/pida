@@ -510,7 +510,7 @@ export function Inspector({
             <Keys keys={[mod, enter]} decorative />
           </AccessButton>
           {stack ? (
-            <Button variant="ghost" size="sm" className="insp-back" onPress={() => setOverlay('stack')} isDisabled={!editable}>
+            <Button variant="ghost" size="sm" className="insp-back insp-stack" onPress={() => setOverlay('stack')} isDisabled={!editable}>
               {t.t('ng-ui-stack-show', { n: view.batch?.items.length ?? 0 })}
             </Button>
           ) : backToBatch || view.actions.show_batch ? (
