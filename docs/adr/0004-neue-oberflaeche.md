@@ -3990,10 +3990,12 @@ Anlass (Rückmeldung des Auftraggebers nach Nachtrag 32): Neben dem Umschalter g
 - **„Alle signieren“ im Umschalter** führt in die Seitenlage und löst dort aus (A1 bleibt; Signiermittel, Ordnerwahl und
   vorhandene Dateien fragen dort wie bisher `SignerChip` und `StartBatchDialog`). Der Lauf selbst und die
   Zusammenfassung brauchen im Kern weiterhin den Zustand ohne offenes Dokument.
-- **Mehrere PDFs auf einmal bzw. „Weiter bearbeiten“ eines geparkten Stapels:** Kommt der Stapel von der Startseite
-  bzw. aus dem Laden, öffnet die Shell gleich das erste Dokument, das sich öffnen lässt; der Zähler „1 von n“ zeigt den
-  Stapel. Solange die Voranalyse läuft, stehen kurz die Karten („Wird geprüft“). Startet die App schon mit einem
-  Stapel, bleibt die Kartenansicht stehen.
+- **Mehrere PDFs auf einmal bzw. „Weiter bearbeiten“ eines geparkten Stapels:** Bei jedem Eintritt in den Stapel,
+  der nicht aus einem offenen Dokument kommt (Startseite, Laden, „Fertig“, Fehlerkarte), öffnet die Shell gleich das
+  erste Dokument, das sich öffnen lässt; der Zähler „1 von n“ zeigt den Stapel. Solange die Voranalyse läuft, stehen
+  kurz die Karten („Wird geprüft“). Das gilt auch, wenn die Oberfläche schon mit einem Stapel startet – die App wurde
+  mit mehreren Dateien geöffnet oder das System hat die Oberfläche neu geladen, etwa während der Dateiauswahl am
+  Telefon (Korrektur 1.12.2026: dieser Fall zeigte zuvor die Kartenansicht).
 - **Runder Plus-Knopf** nur noch im Arbeitsbereich; in der Kartenansicht fügt die Karte „Neu“ hinzu (Zugriffstaste wie
   bisher).
 - Entfallen: die Zeilenliste samt Stilen, „Stapelübersicht“ im Umschalter, der Textknopf „Entfernen“ abgelehnter

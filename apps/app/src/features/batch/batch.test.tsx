@@ -182,6 +182,15 @@ describe('Stapelübersicht (E2.1)', () => {
     expect((await mock.view()).batch?.items.map((i) => i.name)).toEqual(['Rechnung_1.pdf', 'Rechnung_2.pdf', 'Rechnung_3.pdf']);
   });
 
+  it('die Oberfläche startet schon mit einem Stapel (App mit mehreren Dateien geöffnet, Oberfläche neu geladen): gleich das erste Dokument', async () => {
+    const { mock } = renderApp({ scenario: 'batch', settings: settings(), openStackOnStart: true });
+    const banner = await screen.findByRole('banner');
+    expect(await within(banner).findByRole('button', { name: /^Dokument 1 von 4/ })).toBeInTheDocument();
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    expect(mock.dispatched.filter((e) => e.type === 'open_batch_item')).toHaveLength(1);
+    expect(sessions(mock.dispatched)).toEqual([]);
+  });
+
   it('abgelehnte Datei aus dem Stapel entfernen', async () => {
     const { list, user, mock } = await openBatch();
     await user.click(within(row(list, 'Lieferschein_Scan.pdf')).getByRole('button', { name: '„Lieferschein_Scan.pdf“ aus dem Stapel entfernen' }));

@@ -135,7 +135,20 @@ function isOwnControl(target: EventTarget | null): boolean {
   return !!el && typeof el.closest === 'function' && el.closest(OWN_ENTER) !== null;
 }
 
-export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: boolean }) {
+export function App({
+  bridge,
+  isMac: isMacProp,
+  openStackOnStart = true,
+}: {
+  bridge: Bridge;
+  isMac?: boolean;
+  /**
+   * Startet die Oberfläche schon mit einem Stapel (App mit mehreren Dateien geöffnet; das System hat die Oberfläche
+   * neu geladen, etwa während der Dateiauswahl am Telefon): gleich das erste Dokument öffnen. Tests der Kartenansicht
+   * schalten das ab.
+   */
+  openStackOnStart?: boolean;
+}) {
   const [view, setView] = useState<ViewState | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [liveText, setLiveText] = useState('');
@@ -379,27 +392,31 @@ export function App({ bridge, isMac: isMacProp }: { bridge: Bridge; isMac?: bool
   const switchDoc = useCallback((doc: DocId) => inOverview([], doc), [inOverview]);
 
   // Mehrere PDFs auf einmal geöffnet bzw. ein geparkter Stapel fortgesetzt (Nachtrag 33): Statt der Kartenansicht
-  // öffnet sich gleich das erste Dokument, das sich öffnen lässt – der Zähler „1 von n“ zeigt den Stapel. Nur beim
-  // Eintritt von der Startseite bzw. aus dem Laden; nach einem Lauf, nach „Alle signieren“ oder dem Schließen eines
-  // Dokuments bleibt die Kartenansicht stehen.
+  // öffnet sich gleich das erste Dokument, das sich öffnen lässt – der Zähler „1 von n“ zeigt den Stapel. Das gilt
+  // bei jedem Eintritt in den Stapel, der nicht aus einem offenen Dokument kommt (Startseite, Laden, „Fertig“,
+  // Fehlerkarte …). Nach „Alle signieren“, nach einem Lauf (Zusammenfassung) und nach dem Schließen eines Dokuments
+  // bleibt die Kartenansicht stehen. Solange noch geprüft wird, wartet die Automatik; lässt sich kein Dokument
+  // öffnen, endet sie. Auch wenn die Oberfläche schon mit einem Stapel startet (`openStackOnStart`).
   const prevMain = useRef<MainView>(main);
   const autoOpen = useRef(false);
   const batchIdle = main === 'batch' && !!current.batch && !current.batch.running && !current.batch.summary;
   const firstOpenable = batchIdle ? (current.batch?.items.find(isOpenable)?.doc ?? null) : null;
-  const analyzing = batchIdle && !!current.batch?.items.some((i) => i.status.state === 'analyzing');
+  const stillChecking = batchIdle && (current.batch?.items.length === 0 || !!current.batch?.items.some((i) => i.status.state === 'analyzing'));
   useEffect(() => {
     const from = prevMain.current;
     prevMain.current = main;
     if (main !== 'batch') autoOpen.current = false;
-    else if (from === 'start' || from === 'loading') autoOpen.current = batchIdle && pendingSignAll.current === 0;
-  }, [main, batchIdle]);
+    else if (from !== 'batch' && from !== 'workspace' && from !== 'warning' && (from !== 'starting' || openStackOnStart)) {
+      autoOpen.current = pendingSignAll.current === 0;
+    }
+  }, [main, openStackOnStart]);
   useEffect(() => {
     if (!autoOpen.current || !batchIdle) return;
     if (firstOpenable !== null) {
       autoOpen.current = false;
       void inOverview([], firstOpenable);
-    } else if (!analyzing) autoOpen.current = false;
-  }, [batchIdle, firstOpenable, analyzing, inOverview]);
+    } else if (!stillChecking) autoOpen.current = false;
+  }, [batchIdle, firstOpenable, stillChecking, inOverview]);
   const arrived = switching !== null && (main === 'workspace' || main === 'warning') && current.batch?.open_item === switching;
   useEffect(() => {
     if (switching === null) return undefined;
