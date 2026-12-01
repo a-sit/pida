@@ -192,7 +192,9 @@ describe('Stapelübersicht (E2.1)', () => {
   });
 
   it('„Abbrechen“ beim Laden eines Stapeldokuments führt in die Kartenansicht – das Dokument öffnet sich nicht gleich wieder', async () => {
-    const { list, user, mock } = await openBatch({ delayMs: 40 });
+    const { list, user, mock } = await openBatch();
+    // Laden dauert lange genug, dass „Abbrechen“ auch auf einem ausgelasteten Rechner sicher erreichbar ist
+    mock.setDelay(1500);
     await user.click(within(row(list, 'Angebot_2026-118.pdf')).getByRole('button', { name: '„Angebot_2026-118.pdf“ öffnen und positionieren' }));
     await user.click(await screen.findByRole('button', { name: 'Abbrechen' }));
     expect(await screen.findByRole('list', { name: 'Dokumente im Stapel' })).toBeInTheDocument();

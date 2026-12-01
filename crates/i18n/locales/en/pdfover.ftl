@@ -223,7 +223,8 @@ error-NoTan = No TAN entered
 # unused (in PDF-Over 4.4.x nicht referenziert)
 error-PDFProtected = This PDF file is encrypted and can therefore not be signed
 error-PDFPwdProtected = This PDF file is password protected and can therefore not be signed
-error-PositioningNotPossible = Manual positioning currently not possible due to a Java Bug. Using automatic positioning.
+# korrigiert: PIDA hat kein Java; die Ursache ist die fehlende Vorschau
+error-PositioningNotPossible = The preview is currently not available. The position is chosen automatically.
 error-PrepareDocument = Failed to prepare document for signature.
 # unused (in PDF-Over 4.4.x nicht referenziert)
 error-Retry = Retry

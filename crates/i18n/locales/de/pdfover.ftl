@@ -224,7 +224,8 @@ error-NoTan = Keine TAN eingeben
 # unused (in PDF-Over 4.4.x nicht referenziert)
 error-PDFProtected = Diese PDF-Datei ist verschlüsselt und kann daher nicht signiert werden
 error-PDFPwdProtected = Diese PDF-Datei ist Passwortgeschützt und kann daher nicht signiert werden
-error-PositioningNotPossible = Positionsauswahl ist im Moment nicht verfügbar wegen eines Java Fehlers. Die Position wird automatisch bestimmt.
+# korrigiert: PIDA hat kein Java; die Ursache ist die fehlende Vorschau
+error-PositioningNotPossible = Die Vorschau ist im Moment nicht verfügbar. Die Position wird automatisch bestimmt.
 error-PrepareDocument = Konnte Dokument nicht zur Signatur vorbereiten.
 # unused (in PDF-Over 4.4.x nicht referenziert)
 error-Retry = Wiederholen
