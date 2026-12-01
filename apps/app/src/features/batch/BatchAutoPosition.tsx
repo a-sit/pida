@@ -16,8 +16,8 @@ import { Button, SwitchField } from '../../ui/controls';
 import { ConfirmDialog } from '../../ui/Dialog';
 import { IconLock, IconTarget } from '../../ui/Icons';
 
-export function BatchAutoPosition({ batch, send }: { batch: BatchView; /** Weg zum Kern (im Umschalter über die Shell, sonst `dispatch`) */ send?: (event: UiEvent) => void }) {
-  const { t, dispatch } = useApp();
+export function BatchAutoPosition({ batch, send }: { batch: BatchView; /** Weg zum Kern (im Umschalter über die Shell, sonst `dispatch`) */ send: (event: UiEvent) => void }) {
+  const { t } = useApp();
   const [asking, setAsking] = useState(false);
   if (batch.auto_position_setting) {
     return (
@@ -29,9 +29,7 @@ export function BatchAutoPosition({ batch, send }: { batch: BatchView; /** Weg z
   }
   const set = (enabled: boolean, replace = false) => {
     setAsking(false);
-    const event: UiEvent = { type: 'set_batch_auto_position', enabled, replace_manual: replace };
-    if (send) send(event);
-    else void dispatch(event);
+    send({ type: 'set_batch_auto_position', enabled, replace_manual: replace });
   };
   const onChange = (on: boolean) => {
     if (on && batch.manual_plans > 0) setAsking(true);

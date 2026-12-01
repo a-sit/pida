@@ -89,7 +89,7 @@ export interface AppContextValue {
   requestSign: () => void;
   registerSign: (handler: (() => void) | null) => void;
   /**
-   * Dokument im Stapel wechseln (Pfeile der Kopfzeile, Umschalter; ADR 0004 Nachtrag 32): für den Kern „Zurück zum
+   * Dokument im Stapel wechseln (Pfeile der Kopfzeile, Karte im Umschalter – der schließt sich; ADR 0004 Nachtrag 32): für den Kern „Zurück zum
    * Stapel“ – die Platzierung bleibt Plan des Eintrags – und danach „Eintrag öffnen“. Die Übersicht dazwischen
    * zeigt die Shell nicht (`switching`).
    */

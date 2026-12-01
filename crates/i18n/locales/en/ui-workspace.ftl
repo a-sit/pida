@@ -591,7 +591,6 @@ ng-ui-batch-detail-skipped-existing = target file already existed
 ng-ui-batch-detail-cancelled = not signed
 ng-ui-batch-detail-signatures = { $n } signatures
 ng-ui-batch-detail-exists = “{ $file }” already exists
-ng-ui-batch-detail-waiting = waiting for confirmation
 ng-ui-batch-stage-connecting = connecting
 ng-ui-batch-stage-login = login
 ng-ui-batch-stage-certificate = reading the certificate

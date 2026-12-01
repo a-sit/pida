@@ -5,11 +5,15 @@ import { App } from '../app/App';
 import { MockCore, type MockOptions } from '../core/mock';
 import type { ViewState } from '../core/types';
 
-export function renderApp(options: MockOptions & { view?: ViewState; isMac?: boolean } = {}) {
-  const { view, isMac, ...mockOptions } = options;
+/**
+ * `openStackOnStart` (Standard hier: aus): Die App öffnet sonst aus einem Stapel, mit dem sie startet, gleich das erste
+ * Dokument – die Tests der Kartenansicht (Szenario `batch`, feste Ansichten) brauchen sie als Seite.
+ */
+export function renderApp(options: MockOptions & { view?: ViewState; isMac?: boolean; openStackOnStart?: boolean } = {}) {
+  const { view, isMac, openStackOnStart, ...mockOptions } = options;
   const mock = new MockCore({ delayMs: 0, autoCompleteApp: false, ...mockOptions, initialView: view });
   const user = userEvent.setup();
-  const utils = render(<App bridge={mock} isMac={isMac ?? false} />);
+  const utils = render(<App bridge={mock} isMac={isMac ?? false} openStackOnStart={openStackOnStart ?? false} />);
   return { mock, user, ...utils };
 }
 

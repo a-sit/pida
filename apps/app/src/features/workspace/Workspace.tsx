@@ -438,7 +438,7 @@ function WorkspaceView({ doc }: { doc: DocumentView }) {
           />
         </div>
         {/* „PDF hinzufügen“ (Nachtrag 32): nur, solange das Dokument bearbeitet wird */}
-        {doc.phase === 'editing' || doc.phase === 'warning' ? <AddFab msg="ng-ui-ws-add" mode="add" /> : null}
+        {doc.phase === 'editing' || doc.phase === 'warning' ? <AddFab /> : null}
       </section>
 
       <Inspector

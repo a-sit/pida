@@ -5,8 +5,9 @@
  * Konto-Chip und „Alle signieren (n)“. Dieselbe Ansicht in zwei Lagen:
  *
  * - `overlay`: Umschalter über dem Arbeitsbereich (Zähler der Kopfzeile, ⌘/Strg+B). Eine Karte wechselt das
- *   Dokument; Entfernen und die automatische Positionierung laufen über `inOverview` der Shell (der Kern nimmt sie
- *   nur in der Übersicht an), „Alle signieren“ führt in die Seitenlage und löst dort aus.
+ *   Dokument und schließt den Umschalter; Entfernen und die automatische Positionierung laufen über `inOverview` der
+ *   Shell (der Kern nimmt sie nur ohne offenes Dokument an) – der Umschalter bleibt dabei offen und zeigt das
+ *   Ergebnis; „Alle signieren“ führt in die Seitenlage und löst dort aus.
  * - `page`: ohne offenes Dokument – während eines Laufs mit Fortschritt k/n (Details in der Stapelkarte), danach mit
  *   der Zusammenfassung über alle Einträge samt Speicherort und „Im Ordner zeigen“, und wenn sich kein Dokument öffnen
  *   lässt. Die frühere Listenansicht „Stapelübersicht“ gibt es nicht mehr.
@@ -47,7 +48,7 @@ export function needsStartDialog(batch: BatchViewData): boolean {
 }
 
 export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewData; mode?: 'page' | 'overlay'; /** Umschalter schließen (`overlay`) */ onClose?: () => void }) {
-  const { t, view, dispatch, bridge, toast, registerSign, browse, isMac, inOverview, signAllFromStack } = useApp();
+  const { t, view, dispatch, bridge, toast, registerSign, browse, isMac, inOverview, switchDoc, signAllFromStack } = useApp();
   const overlay = mode === 'overlay';
   // offenes Dokument (nur im Umschalter): seine Karte ist markiert, sein Eintrag zählt als signierbar
   const openDoc = overlay ? (view.document?.doc.id ?? null) : null;
@@ -55,7 +56,9 @@ export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewD
   const [chip, setChip] = useState<{ open: boolean; sign: boolean }>({ open: false, sign: false });
   const [starting, setStarting] = useState<BackendId | null>(null);
   const running = batch.running;
-  const signable = batch.items.filter((i) => isSignable(i) || i.doc === openDoc);
+  // … sofern es bearbeitet wird (mit offener Analysewarnung ist es noch nicht signierbar)
+  const openSignable = openDoc !== null && view.document?.phase === 'editing';
+  const signable = batch.items.filter((i) => isSignable(i) || (openSignable && i.doc === openDoc));
   const existing = signable.filter((i) => i.target_exists).length;
   const progress = view.step.step === 'signing' && view.step.progress.batch ? view.step.progress : null;
   const selected = view.signers.options.find((o) => o.backend === view.signers.selected);
@@ -111,7 +114,7 @@ export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewD
   const open = (doc: DocId) => {
     if (!overlay) void dispatch({ type: 'open_batch_item', doc });
     else if (doc === openDoc) onClose?.();
-    else void inOverview([], doc);
+    else void switchDoc(doc);
   };
   const add = () => {
     onClose?.();
@@ -360,7 +363,7 @@ function BatchCard({ item, running, flow, current, onOpen, onRemove }: { item: B
         </span>
       )}
       {s.state === 'needs_review' && !running ? (
-        <Button variant="secondary" size="sm" className="batch-card-review" onPress={onOpen}>
+        <Button variant="secondary" size="sm" onPress={onOpen}>
           <IconAlert size={15} />
           {t.t('ng-ui-batch-review')}
         </Button>
