@@ -17,6 +17,7 @@
 import type { AppInfo, Bridge, FileDragEvent, LicenseKind } from './bridge';
 import { blockPreviewPath, qrPlaceholderPath, tileScale } from './bridge';
 import type { DocId, UiEvent, ViewState } from './types';
+import { connectEmbed, embedCaller } from './embed';
 import { createSlTransport } from './ida-overlay';
 import { setWebProfile } from './web-profile';
 import { zipStored } from './zip';
@@ -107,12 +108,17 @@ export async function createWebBridge(): Promise<Bridge> {
   const shell = (kind: string, value: string) => {
     if (kind === 'url') {
       window.open(value, '_blank', 'noopener,noreferrer');
-    } else if (value.startsWith('/pida/')) {
+    } else if (value.startsWith('/pida/') && embedCaller() === null) {
+      // Übergabe aus einer fremden Seite (`embed.ts`): Das Ergebnis geht dorthin zurück, kein zusätzlicher Download
       download(baseName(value), pkg.read_file(value));
     }
   };
-  const core = new pkg.WebCore(navigator.language || 'de', pkg.version(), (json) => {
+  let embed: ((view: ViewState) => void) | null = null;
+  // `?lang=de|en` (z. B. von `pida.js`, Option `locale`) geht der Sprache des Browsers vor
+  const lang = new URLSearchParams(window.location.search).get('lang');
+  const core = new pkg.WebCore((lang === 'de' || lang === 'en' ? lang : navigator.language) || 'de', pkg.version(), (json) => {
     current = JSON.parse(json) as ViewState;
+    embed?.(current);
     for (const cb of listeners) cb(current);
   }, shell, createSlTransport(
     base,
@@ -125,6 +131,14 @@ export async function createWebBridge(): Promise<Bridge> {
       core.dispatch(JSON.stringify({ type: batch ? 'abort_batch' : 'cancel' }));
     },
   ), testKeystore);
+
+  // Übergabe aus einer fremden Seite über `pida.js` (nur wenn PIDA so geöffnet wurde)
+  embed = connectEmbed({
+    putFile: (name, bytes) => pkg.put_file(name, bytes),
+    readFile: (path) => pkg.read_file(path),
+    open: (paths) => core.dispatch(JSON.stringify({ type: 'open_files', paths })),
+    version: pkg.version(),
+  });
 
   const images = new Map<string, string>();
   const image = (key: string, render: () => Uint8Array<ArrayBuffer>, type = 'image/png'): string => {

@@ -4115,3 +4115,29 @@ sieht sie bei jedem Dokument – am Block, im Inspektor, in der Prüfung vor dem
 Tests: `crates/config/tests/settings_roundtrip.rs`, `crates/core-api/tests/settings.rs`, `settings_apply.rs`,
 `features/workspace/workspace.test.tsx`, `features/workspace/placement.test.ts`, `features/settings/settings.test.tsx`,
 `core/mock/mock.test.ts`, `core/contract.test.ts`.
+
+### Nachtrag 36 (2.12.2026): Übergabe aus fremden Webseiten (`pida.js`, experimentell)
+
+**Anlass.** Eine Fachanwendung im Browser soll PDFs an PIDA Web übergeben, dort mit der gewohnten Oberfläche (auch im
+Stapel) signieren lassen und die signierten PDFs zurückbekommen – wie „Einfach signieren“ von PDF-AS-Web
+(`pdf.egiz.gv.at/einfach-signieren`), aber ohne dass die Dokumente an einen Server gehen.
+
+**Entscheidung.**
+
+- **Schnittstelle:** `apps/web/sdk/pida.js`, ein ES-Modul neben der Seite (`https://<PIDA Web>/pida.js`, mit
+  `Access-Control-Allow-Origin: *`): `const { documents, completed } = await sign(files, { locale, onDocument, signal })`.
+- **Eigenes Fenster statt iframe:** `sign` öffnet PIDA Web mit `?embed=1` (mittig, in einer Benutzeraktion). Die
+  Adresszeile zeigt PIDA, die A-Trust-Anmeldung läuft wie sonst, und das Einbettungsverbot (`frame-ancestors 'none'`,
+  `X-Frame-Options: DENY`) bleibt.
+- **Übergabe im Browser:** PIDA meldet sich beim öffnenden Fenster (`ready`), nimmt genau eine Übergabe nur von diesem
+  Fenster an (`open`: PDFs als Bytes und ein `MessagePort`) und gibt jedes fertige Dokument über den Kanal zurück
+  (`document`, zuletzt `done`). Kein Upload, kein Download-Link; in diesem Fall auch kein zusätzlicher Download.
+- **Hinweis statt Rückfrage (ADR 0003):** Ganz oben steht, von welcher Herkunft die Dokumente kommen und dass sie
+  dorthin zurückgehen (`CallerBanner`, anstelle des Download-Banners).
+- **Zuordnung:** über die Reihenfolge der Übergabe (gleichnamige Dateien bleiben auseinander); ein aus dem Stapel
+  entferntes Dokument gilt als abgebrochen. Schließt der Benutzer das Fenster vorher, bleibt der Rest „pending“.
+- **Offen für alle Herkünfte:** keine Liste erlaubter Seiten. Der Schutz ist, dass der Benutzer Dokument und Herkunft
+  sieht und selbst signiert.
+
+**Stand.** Experimentell: Namen und Optionen können sich ändern; Signaturposition und weitere Vorgaben fehlen noch.
+Demo einer fremden Seite: `prototypes/pida-js-demo` (DE/EN, Ablagefläche).

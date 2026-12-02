@@ -17,6 +17,13 @@ ng-ui-shell-dl-banner = PIDA is also available as an app for Windows, macOS, Lin
 ng-ui-shell-dl-banner-short = PIDA as an app
 ng-ui-shell-dl-cta = Go to downloads
 ng-ui-shell-dl-hide = Hide notice
+# Web-Variante: Übergabe aus einer fremden Seite (pida.js, Prototyp)
+ng-ui-shell-embed-region = Handover from a web page
+ng-ui-shell-embed-banner = { $count ->
+    [one] This document comes from { $origin }. After signing it is returned there.
+   *[other] These { $count } documents come from { $origin }. After signing they are returned there.
+}
+ng-ui-shell-embed-returned = { $returned } of { $count } returned
 ng-ui-shell-dl-title = PIDA as an app
 ng-ui-shell-dl-subtitle = With additional features, such as saved settings and – on a computer – keystore and smart card.
 ng-ui-shell-dl-desktop = Computer

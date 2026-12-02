@@ -43,6 +43,7 @@ import { accessKeyFromEvent, trackAltKey, triggerAccessKey } from '../ui/AccessK
 import { Toasts } from '../ui/Toasts';
 import { batchNav, buildCommands, buildShortcuts, demoKeys } from './commands';
 import { AppContext, type AppContextValue, type SettingsSectionId, type ShellOverlay, type Toast } from './context';
+import { CallerBanner } from './CallerBanner';
 import { DownloadBanner } from './DownloadBanner';
 import { EMBLEM_DROP_EVENT } from './events';
 import { Header } from './Header';
@@ -827,7 +828,7 @@ export function App({
           <a className="skip-link" href="#main">
             {t.t('ng-ui-shell-skip')}
           </a>
-          {web ? <DownloadBanner /> : null}
+          {web ? <CallerBanner fallback={<DownloadBanner />} /> : null}
           <Header theme={theme} onTheme={setTheme} />
           <main
             id="main"

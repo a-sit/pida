@@ -232,6 +232,10 @@ async fn static_file(dir: &Path, uri_path: &str, if_none_match: Option<&str>, cs
     if let Some(tag) = etag.and_then(|t| t.parse().ok()) {
         r.headers_mut().insert(ETAG, tag);
     }
+    // `pida.js` binden fremde Seiten als Modul ein (Prototyp): dafür braucht der Browser die Freigabe
+    if uri_path == "/pida.js" {
+        r.headers_mut().insert("Access-Control-Allow-Origin", "*".parse().expect("konstant"));
+    }
     page_headers(r, csp)
 }
 

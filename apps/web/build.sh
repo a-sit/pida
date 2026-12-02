@@ -18,6 +18,8 @@ DIST="$HERE/dist"
 (cd "$ROOT/apps/app" && npm run build:web)
 cargo build --manifest-path "$HERE/Cargo.toml" --target wasm32-unknown-unknown --release
 "$BINDGEN" --target web --no-typescript --out-dir "$DIST/pkg" "$ROOT/target/wasm32-unknown-unknown/release/pida_web.wasm"
+# Schnittstelle für fremde Seiten (Prototyp): https://<PIDA Web>/pida.js
+cp "$HERE/sdk/pida.js" "$DIST/pida.js"
 mkdir -p "$DIST/pdfium"
 cp "$PDFIUM_WASM/pdfium.js" "$PDFIUM_WASM/pdfium.wasm" "$DIST/pdfium/"
 if [ -n "${PIDA_WEB_NOTICES:-}" ]; then
