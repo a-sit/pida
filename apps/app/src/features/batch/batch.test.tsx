@@ -174,7 +174,7 @@ describe('Stapelübersicht (E2.1)', () => {
     // ein Dokument einzeln signieren (Anmeldung mit „Daten merken“)
     await user.click(within(row(list, 'Vertrag.pdf')).getByRole('button', { name: '„Vertrag.pdf“ öffnen und positionieren' }));
     await screen.findByRole('application', { name: 'Signaturblock' });
-    await user.click(screen.getByRole('button', { name: /^Signieren/ }));
+    await user.click(screen.getByRole('button', { name: "Nur dieses signieren" }));
     await login(user);
     await screen.findByRole('heading', { name: 'Benachrichtigung an die ID-Austria-App gesendet' });
     act(() => mock.completeConfirmation());
@@ -519,7 +519,7 @@ describe('Einzeldokument aus dem Stapel (E2.6)', () => {
     expect(screen.getByRole('banner')).toHaveTextContent('Angebot_2026-118.pdf');
     // kein „Zurück zum Stapel“ mehr: unter „Signieren“ der Umschalter, in der Kopfzeile der Zähler mit Pfeilen (Nachtrag 32)
     expect(screen.queryByRole('button', { name: 'Zurück zum Stapel' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Alle 4 Dokumente im Stapel' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stapel mit 4 Dokumenten anzeigen' })).toBeInTheDocument();
     expect(within(screen.getByRole('banner')).getByRole('group', { name: 'Dokumente im Stapel' })).toBeInTheDocument();
     const before = (await mock.view()).document?.placement;
     fireEvent.keyDown(sticker, { key: 'ArrowUp' });
@@ -543,7 +543,7 @@ describe('Einzeldokument aus dem Stapel (E2.6)', () => {
     const { list, user, mock } = await openBatch();
     await user.click(within(row(list, 'Angebot_2026-118.pdf')).getByRole('button', { name: '„Angebot_2026-118.pdf“ öffnen und positionieren' }));
     await screen.findByRole('application', { name: 'Signaturblock' });
-    await user.click(screen.getByRole('button', { name: /^Signieren/ }));
+    await user.click(screen.getByRole('button', { name: "Nur dieses signieren" }));
     expect(mock.dispatched.filter((e) => e.type === 'sign_with')).toEqual([{ type: 'sign_with', backend: 'atrust_native' }]);
     await login(user);
     await screen.findByRole('heading', { name: 'Benachrichtigung an die ID-Austria-App gesendet' });

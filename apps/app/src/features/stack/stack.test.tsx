@@ -114,9 +114,9 @@ describe('Runder Plus-Knopf „PDF hinzufügen“', () => {
     expect(after.document?.doc.id).toBe(first?.doc);
     expect(after.document?.placement).toEqual(placed);
     expect(after.document?.origin).toBe('user');
-    // unter „Signieren“ öffnet „Alle 3 Dokumente im Stapel“ den Umschalter mit allen dreien
+    // unter „Signieren“ öffnet „Stapel mit 3 Dokumenten anzeigen“ den Umschalter mit allen dreien
     expect(screen.queryByRole('button', { name: 'Zurück zum Stapel' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Alle 3 Dokumente im Stapel' }));
+    await user.click(screen.getByRole('button', { name: 'Stapel mit 3 Dokumenten anzeigen' }));
     const list = within(await screen.findByRole('dialog', { name: 'Dokumente im Stapel' })).getByRole('list', { name: 'Dokumente im Stapel' });
     expect(within(list).getByRole('button', { name: 'Vertrag.pdf, geöffnet' })).toBeInTheDocument();
     expect(within(list).getByText('Angebot.pdf')).toBeInTheDocument();
@@ -513,6 +513,36 @@ describe('Umschalter mit Vorschauen', () => {
     // ohne gewähltes Signiermittel: das Menü „Signieren mit“ – die Wahl dort startet (A1)
     expect(await screen.findByRole('menu')).toHaveTextContent('ID Austria');
     expect(sessions(mock.dispatched)).toEqual([]);
+  });
+});
+
+describe('Im Stapel: Hauptknopf „Alle n signieren“, darunter „Nur dieses signieren“ (Nachtrag 37)', () => {
+  it('ohne Stapel bleibt es bei „Signieren“', async () => {
+    renderApp({ view: workspaceView() });
+    expect(await screen.findByRole('button', { name: /^Signieren/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Nur dieses signieren' })).not.toBeInTheDocument();
+  });
+
+  it('der Hauptknopf nennt die Zahl der signierbaren Dokumente; „Nur dieses signieren“ signiert das offene', async () => {
+    const { mock, user } = renderApp({ view: stackView() });
+    // vier im Stapel, „Scan.pdf“ ist nicht signierbar
+    expect(await screen.findByRole('button', { name: /^Alle 3 signieren/ })).toHaveClass('sign-button');
+    expect(screen.queryByRole('button', { name: /^Signieren/ })).not.toBeInTheDocument();
+    await expectNoAxeViolations();
+    await user.click(screen.getByRole('button', { name: 'Nur dieses signieren' }));
+    expect(sessions(mock.dispatched).map((e) => e.type)).toEqual(['sign_with']);
+    expect(nav(mock.dispatched)).toEqual([]);
+  });
+
+  it('Mock-Kern: „Alle 3 signieren“ und ⌘↵ führen in die Kartenansicht und starten dort wie „Alle signieren“', async () => {
+    const { mock, user } = renderApp({ scenario: 'contract', pickFilesResult: [`${DIR}/Angebot.pdf`, `${DIR}/Auftrag.pdf`] });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    await user.click(await fab());
+    await user.click(await screen.findByRole('button', { name: /^Alle 3 signieren/ }));
+    expect(await screen.findByRole('heading', { level: 1, name: '3 Dokumente', hidden: true })).toBeInTheDocument();
+    // ohne gewähltes Signiermittel: das Menü „Signieren mit“ – die Wahl dort startet
+    expect(await screen.findByRole('menu')).toHaveTextContent('ID Austria');
+    expect(mock.dispatched.some((e) => e.type === 'sign_with')).toBe(false);
   });
 });
 

@@ -4140,4 +4140,23 @@ Stapel) signieren lassen und die signierten PDFs zurückbekommen – wie „Einf
   sieht und selbst signiert.
 
 **Stand.** Experimentell: Namen und Optionen können sich ändern; Signaturposition und weitere Vorgaben fehlen noch.
-Demo einer fremden Seite: `prototypes/pida-js-demo` (DE/EN, Ablagefläche).
+Demo: `apps/web/einfach-signieren` (DE/EN, Ablagefläche), ausgeliefert neben der Seite unter `/einfach-signieren/` –
+dazu bildet der Web-Server Ordner auf ihre `index.html` ab. Das Skript der Demo ist eine eigene Datei
+(`script-src 'self'`). Von einer anderen Herkunft ausgeliefert zeigt `?pida=https://…/` auf PIDA Web.
+
+### Nachtrag 37 (2.12.2026): Im Stapel signiert der Hauptknopf alle
+
+**Anlass.** Mit mehreren Dokumenten im Stapel stand im Arbeitsbereich „Signieren“ und darunter der Verweis „Alle n
+Dokumente im Stapel“. „Signieren“ nennt kein Objekt – man konnte es für den ganzen Stapel halten –, und der Verweis
+las sich wie die Erläuterung dazu.
+
+**Entscheidung.** Sobald das offene Dokument Teil eines Stapels ist (`stackInfo`):
+
+- Hauptknopf **„Alle n signieren“** (n = signierbare Dokumente, das offene zählt mit; ⌘/Strg+↵ folgt ihm): führt wie
+  „Alle signieren“ im Umschalter in die Kartenansicht und startet dort.
+- darunter **„Nur dieses signieren“** – das bisherige „Signieren“ für das offene Dokument.
+- der Verweis in den Umschalter heißt „Stapel mit n Dokumenten anzeigen“; schmal teilt er sich die Zeile mit „Nur
+  dieses signieren“.
+
+Ohne Stapel bleibt es bei einem Knopf „Signieren“.
+

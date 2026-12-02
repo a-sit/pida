@@ -1,160 +1,22 @@
-<!doctype html>
-<html lang="de">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fremde Anwendung – signieren mit PIDA Web</title>
-<style>
-  :root {
-    color-scheme: light dark;
-    --bg: #f5f6f8; --surface: #fff; --surface-2: #f0f2f5; --border: #d9dde3; --text: #171a1f; --muted: #5d6673;
-    --accent: #1d5fd0; --accent-text: #fff; --accent-soft: #e8f0fd; --ok: #18794e; --ok-soft: #e3f5ec;
-    --warn: #9a5b00; --warn-soft: #fdf1dc; --danger: #b42318; --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 8px 24px rgb(16 24 40 / 6%);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #111418; --surface: #1a1e24; --surface-2: #232830; --border: #323943; --text: #eceff3; --muted: #9aa4b2;
-      --accent: #6ea2ff; --accent-text: #0b1220; --accent-soft: #1b2a45; --ok: #5fd39a; --ok-soft: #173326;
-      --warn: #f2b85c; --warn-soft: #3a2c12; --danger: #ff8a80; --shadow: 0 1px 2px rgb(0 0 0 / 40%);
-    }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 46rem; margin: 0 auto; padding: 3rem 1rem 4rem; }
-  header { margin-bottom: 1.5rem; }
-  .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-  .lang { display: inline-flex; padding: 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); }
-  .lang button { background: none; color: var(--muted); font-size: .8rem; font-weight: 600; padding: .25rem .6rem; border-radius: 7px; }
-  .lang button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(16 24 40 / 12%); }
-  .eyebrow { font-size: .8rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  h1 { font-size: 1.75rem; line-height: 1.2; margin: .25rem 0 .5rem; text-wrap: balance; }
-  header p { margin: 0; color: var(--muted); max-width: 38rem; }
-  code { font: .875em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--surface-2); padding: .1rem .35rem; border-radius: 5px; }
-
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); padding: 1.25rem; }
-
-  .drop { display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 2.25rem 1rem; text-align: center;
-    border: 2px dashed var(--border); border-radius: 12px; background: var(--surface-2); cursor: pointer;
-    transition: border-color .15s, background-color .15s, transform .15s; }
-  .drop:hover, .drop:focus-visible { border-color: var(--accent); outline: none; }
-  .drop:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); }
-  body.dragging .drop { border-color: var(--accent); background: var(--accent-soft); transform: scale(1.01); }
-  .drop svg { color: var(--accent); }
-  .drop strong { font-size: 1.05rem; }
-  .drop span { color: var(--muted); font-size: .9rem; }
-  .drop .link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
-  .has-files .drop { padding: 1rem; flex-direction: row; justify-content: center; gap: .75rem; }
-  .has-files .drop svg { width: 22px; height: 22px; }
-  .has-files .drop .hint { display: none; }
-
-  ul { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .5rem; }
-  ul:empty { margin: 0; }
-  li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: .75rem;
-    padding: .65rem .75rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
-  .ico { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); font-size: .65rem; font-weight: 700; }
-  li[data-status="signed"] .ico { background: var(--ok-soft); color: var(--ok); }
-  .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .meta { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
-  .pill { font-size: .8rem; font-weight: 600; padding: .15rem .6rem; border-radius: 999px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
-  [data-status="pending"] .pill { background: var(--accent-soft); color: var(--accent); }
-  [data-status="signed"] .pill { background: var(--ok-soft); color: var(--ok); }
-  [data-status="failed"] .pill, [data-status="cancelled"] .pill { background: var(--warn-soft); color: var(--warn); }
-
-  button, .btn { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid transparent; }
-  button:focus-visible, a:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 1px; }
-  .icon-btn { width: 36px; height: 36px; display: grid; place-items: center; background: none; color: var(--muted); border-radius: 8px; text-decoration: none; }
-  .icon-btn:hover { background: var(--surface-2); color: var(--text); }
-  .icon-btn.dl { color: var(--ok); }
-
-  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1.25rem; }
-  .primary { background: var(--accent); color: var(--accent-text); font-weight: 600; padding: .7rem 1.2rem; min-height: 44px; }
-  .primary:hover:not(:disabled) { filter: brightness(1.08); }
-  .primary:disabled { opacity: .45; cursor: default; }
-  .ghost { background: none; color: var(--accent); padding: .7rem .5rem; min-height: 44px; }
-  .ghost:hover { text-decoration: underline; }
-  #state { color: var(--muted); font-size: .9rem; margin-left: auto; text-align: right; }
-  #state.error { color: var(--danger); }
-
-  .privacy { display: flex; gap: .5rem; align-items: flex-start; margin: 1rem 0 0; color: var(--muted); font-size: .875rem; }
-  .privacy svg { flex: none; margin-top: .15rem; }
-
-  details { margin-top: 1.5rem; color: var(--muted); }
-  summary { cursor: pointer; font-weight: 600; padding: .25rem 0; }
-  pre { margin: .5rem 0 0; background: var(--surface); border: 1px solid var(--border); padding: 1rem; border-radius: 12px; overflow: auto;
-    font: .82rem/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
-  @media (max-width: 520px) {
-    li { grid-template-columns: auto minmax(0, 1fr) auto; }
-    li .pill { grid-column: 2; justify-self: start; }
-    #state { margin-left: 0; text-align: left; width: 100%; }
-  }
-  @media (prefers-reduced-motion: reduce) { .drop { transition: none; } body.dragging .drop { transform: none; } }
-</style>
-</head>
-<body>
-<main>
-  <header>
-    <div class="top">
-      <div class="eyebrow" data-i18n="eyebrow"></div>
-      <div class="lang" role="group" id="lang">
-        <button type="button" data-lang="de" lang="de">DE</button>
-        <button type="button" data-lang="en" lang="en">EN</button>
-      </div>
-    </div>
-    <h1 data-i18n="title"></h1>
-    <p data-i18n-html="intro"></p>
-  </header>
-
-  <section class="card" id="card">
-    <div class="drop" id="drop" role="button" tabindex="0" aria-describedby="drop-hint">
-      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 16V5m0 0-4 4m4-4 4 4" /><path d="M5 15v2.5A1.5 1.5 0 0 0 6.5 19h11a1.5 1.5 0 0 0 1.5-1.5V15" />
-      </svg>
-      <strong data-i18n="drop"></strong>
-      <span id="drop-hint" data-i18n-html="dropHint"></span>
-    </div>
-    <input type="file" id="files" accept="application/pdf,.pdf" multiple hidden>
-
-    <ul id="list"></ul>
-
-    <div class="actions">
-      <button class="primary" id="sign" disabled></button>
-      <button class="ghost" id="samples" data-i18n="samples"></button>
-      <button class="ghost" id="clear" data-i18n="clear" hidden></button>
-      <span id="state" role="status"></span>
-    </div>
-
-    <p class="privacy">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-      <span data-i18n="privacy"></span>
-    </p>
-  </section>
-
-  <details>
-    <summary data-i18n="howto"></summary>
-<pre>import { sign } from '<span id="src"></span>';
-
-button.onclick = async () =&gt; {
-  const { documents, completed } = await sign(files, {
-    locale: '<span id="code-lang"></span>',
-    onDocument: (doc, index) =&gt; { /* <span data-i18n="codeProgress"></span> */ },
-  });
-  // <span data-i18n="codeResult"></span>
-};</pre>
-  </details>
-</main>
-
-<script type="module">
-  // Adresse von PIDA Web: ?pida=… (Standard: lokaler Testserver)
-  const pida = new URLSearchParams(location.search).get('pida') ?? 'http://127.0.0.1:1462/';
+/**
+ * Demo zu `pida.js` („Einfach signieren“): eine Seite, wie sie eine Fachanwendung hätte – Dokumente wählen oder
+ * hineinziehen, mit PIDA signieren, signiert zurückbekommen. Liegt neben PIDA Web unter /einfach-signieren/ und
+ * lässt sich zum Test auch von einer anderen Herkunft ausliefern (`?pida=https://…/` zeigt dann auf PIDA Web).
+ * Eigene Datei: Die Inhaltsrichtlinie von PIDA Web erlaubt keine Skripte in der Seite.
+ */
+  // Adresse von PIDA Web: eine Ebene über dieser Seite; ?pida=… für eine Demo auf fremder Herkunft
+  const pida = new URL(new URLSearchParams(location.search).get('pida') ?? '../', location.href);
   const src = new URL('pida.js', pida).href;
+  const foreign = pida.origin !== location.origin;
   document.getElementById('src').textContent = src;
 
   const $ = (id) => document.getElementById(id);
   const card = $('card'), drop = $('drop'), input = $('files'), list = $('list'), signBtn = $('sign'), state = $('state');
   const TEXT = {
     de: {
-      pageTitle: 'Fremde Anwendung – signieren mit PIDA Web', eyebrow: 'Fremde Anwendung · Demo', title: 'Dokumente mit PIDA signieren',
-      intro: 'Diese Seite läuft auf einer anderen Herkunft als PIDA Web und bindet nur <code>pida.js</code> ein.',
+      pageTitle: 'Einfach signieren – PIDA Web in eigene Anwendungen einbinden', eyebrow: 'Einfach signieren · Demo', title: 'Dokumente mit PIDA signieren',
+      intro: 'So sieht es aus, wenn eine Webanwendung PIDA einbindet: Sie lädt nur <code>pida.js</code> und übergibt die Dokumente.',
+      introForeign: 'Diese Seite läuft auf einer anderen Herkunft als PIDA Web und bindet nur <code>pida.js</code> ein.',
       drop: 'PDFs hierher ziehen', dropHint: 'oder <span class="link">Dateien auswählen</span><span class="hint"> – auch mehrere auf einmal</span>',
       list: 'Dokumente', langLabel: 'Sprache', samples: 'Beispiel-PDFs laden', clear: 'Liste leeren',
       privacy: 'Die Dokumente bleiben in Ihrem Browser: Sie gehen direkt an das PIDA-Fenster und kommen signiert von dort zurück – ohne Upload.',
@@ -169,8 +31,9 @@ button.onclick = async () =&gt; {
       unreachable: (src) => `pida.js ist unter ${src} nicht erreichbar.`, decimal: ',',
     },
     en: {
-      pageTitle: 'Third-party application – signing with PIDA Web', eyebrow: 'Third-party application · Demo', title: 'Sign documents with PIDA',
-      intro: 'This page runs on a different origin than PIDA Web and only includes <code>pida.js</code>.',
+      pageTitle: 'Simply sign – integrating PIDA Web into your own application', eyebrow: 'Simply sign · Demo', title: 'Sign documents with PIDA',
+      intro: 'This is what it looks like when a web application integrates PIDA: it only loads <code>pida.js</code> and hands over the documents.',
+      introForeign: 'This page runs on a different origin than PIDA Web and only includes <code>pida.js</code>.',
       drop: 'Drag PDFs here', dropHint: 'or <span class="link">choose files</span><span class="hint"> – several at once if you like</span>',
       list: 'Documents', langLabel: 'Language', samples: 'Load sample PDFs', clear: 'Clear list',
       privacy: 'The documents stay in your browser: they go straight to the PIDA window and come back signed – nothing is uploaded.',
@@ -298,7 +161,7 @@ button.onclick = async () =&gt; {
     document.documentElement.lang = lang;
     document.title = T.pageTitle;
     document.querySelectorAll('[data-i18n]').forEach((e) => { e.textContent = T[e.dataset.i18n]; });
-    document.querySelectorAll('[data-i18n-html]').forEach((e) => { e.innerHTML = T[e.dataset.i18nHtml]; });
+    document.querySelectorAll('[data-i18n-html]').forEach((e) => { e.innerHTML = T[e.dataset.i18nHtml === 'intro' && foreign ? 'introForeign' : e.dataset.i18nHtml]; });
     list.setAttribute('aria-label', T.list);
     $('lang').setAttribute('aria-label', T.langLabel);
     $('lang').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
@@ -308,6 +171,3 @@ button.onclick = async () =&gt; {
   }
   $('lang').querySelectorAll('button').forEach((b) => { b.onclick = () => setLang(b.dataset.lang); });
   setLang(lang);
-</script>
-</body>
-</html>

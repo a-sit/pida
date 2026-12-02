@@ -220,7 +220,7 @@ ng-ui-stack-next = Nächstes Dokument
 ng-ui-stack-title = Dokumente im Stapel
 ng-ui-stack-current = { $name }, geöffnet
 ng-ui-stack-new = Neu
-ng-ui-stack-show = Alle { $n } Dokumente im Stapel
+ng-ui-stack-show = Stapel mit { $n } Dokumenten anzeigen
 ng-ui-shell-cmd-switch = Dokument wechseln …
     .keywords = stapel dokumente umschalten vorschau nächstes voriges
 ng-ui-ws-toggle-pages = Seitenleiste ein-/ausblenden
@@ -355,6 +355,10 @@ ng-ui-ws-share-hint = Mehrere PDFs geteilt? iOS übergibt beim Teilen nur das er
 ng-ui-ws-share-hint-dismiss = Hinweis ausblenden
 ng-ui-insp-sign = Signieren
     .accesskey = S
+# im Stapel: Hauptknopf signiert alle, der zweite nur das offene Dokument (ADR 0004 Nachtrag 37)
+ng-ui-insp-sign-all = Alle { $n } signieren
+    .accesskey = S
+ng-ui-insp-sign-only = Nur dieses signieren
 # Mehrfachsignatur: mehrere Signaturblöcke in einem Dokument, je Block eine eigene Signatur (Kern: `DocumentView::blocks`)
 ng-ui-insp-blocks = Signaturblöcke
 ng-ui-insp-blocks-hint = Jeder Block erhält eine eigene Signatur – in dieser Reihenfolge.
