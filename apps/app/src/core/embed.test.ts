@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { connectEmbed, embedCaller, type EmbedHost } from './embed';
+import { connectEmbed, embedCaller, MAP_WINDOW_MS, type EmbedHost } from './embed';
 import type { ViewState } from './types';
 
 /** Fenster von PIDA, geöffnet von einer fremden Seite (`opener`). */
@@ -60,6 +60,55 @@ describe('Übergabe aus einer fremden Seite: Stapel', () => {
   });
 });
 
+describe('Übergabe aus einer fremden Seite: eigene Dokumente des Benutzers', () => {
+  const out = (path: string) => ({ done: [], batch: null, document: null, step: { step: 'output', result: { path, save_pending: false } } }) as unknown as ViewState;
+  const open = (id: number, name: string) => ({ done: [], batch: null, document: { doc: { id, name } }, step: { step: 'position' } }) as unknown as ViewState;
+
+  it('ein danach selbst geöffnetes Dokument geht nicht an die Seite', async () => {
+    const h = handover(['Vertrag.pdf', 'Anhang.pdf']);
+    h.onView(batch([{ doc: 5, name: 'Vertrag.pdf', status: { state: 'ready' } }, { doc: 6, name: 'Anhang.pdf', status: { state: 'ready' } }]));
+    h.onView(open(9, 'Privat.pdf'));
+    h.onView(out('/pida/out/Privat_signiert.pdf'));
+    await h.settle();
+    expect(h.received).toEqual([]);
+    h.close();
+  });
+
+  it('ein großes Dokument, das länger lädt als die Frist, wird trotzdem zugeordnet', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = handover(['Gross.pdf']);
+      h.onView({ done: [], document: null, batch: null, step: { step: 'loading' } } as unknown as ViewState);
+      vi.advanceTimersByTime(MAP_WINDOW_MS + 1);
+      h.onView(open(3, 'Gross.pdf'));
+      h.onView(out('/pida/out/Gross_signiert.pdf'));
+      vi.useRealTimers();
+      await h.settle();
+      expect(h.received.map((m) => [m.type, m.index, m.name])).toEqual([['document', 0, 'Gross_signiert.pdf'], ['done', undefined, undefined]]);
+      h.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('erscheint die Übergabe nicht, tritt auch ein gleichnamiges eigenes Dokument nicht an ihre Stelle', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = handover(['Vertrag.pdf']);
+      h.onView({ done: [], document: null, batch: null, step: { step: 'open' } } as unknown as ViewState);
+      vi.advanceTimersByTime(MAP_WINDOW_MS + 1);
+      h.onView(open(5, 'Vertrag.pdf'));
+      h.onView(out('/pida/out/Vertrag_signiert.pdf'));
+      vi.useRealTimers();
+      await h.settle();
+      expect(h.received).toEqual([]);
+      h.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('Übergabe aus einer fremden Seite (pida.js)', () => {
   it('ohne öffnendes Fenster oder ohne ?embed bleibt PIDA für sich', () => {
     expect(connectEmbed(host(), fakeWindow('?embed=1', null))).toBeNull();
@@ -97,7 +146,7 @@ describe('Übergabe aus einer fremden Seite (pida.js)', () => {
     expect(h.opened).toHaveLength(1);
 
     // Ergebnisseite eines einzelnen Dokuments: geht sofort zurück, später in `done` nicht noch einmal
-    onView?.({ done: [], document: { doc: { id: 2, name: 'Anhang.pdf' } }, step: { step: 'position' } } as unknown as ViewState);
+    onView?.(batch([{ doc: 1, name: 'Vertrag.pdf', status: { state: 'ready' } }, { doc: 2, name: 'Anhang.pdf', status: { state: 'ready' } }], { document: { doc: { id: 2, name: 'Anhang.pdf' } }, step: { step: 'position' } }));
     onView?.({ done: [], document: null, step: { step: 'output', result: { path: '/pida/out/Anhang_signiert.pdf', save_pending: false } } } as unknown as ViewState);
     expect(embedCaller()?.returned).toBe(1);
     onView?.(done([{ input: '/pida/in/Anhang.pdf', result: { kind: 'signed', output: { path: '/pida/out/Anhang_signiert.pdf', len: 1, sha256: '' } } }]));

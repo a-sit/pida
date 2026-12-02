@@ -72,6 +72,9 @@ export function embedRequested(win: Window = window): boolean {
  * Übergabe annehmen. Liefert die Funktion, die jeden neuen Stand des Kerns bekommt (fertige Dokumente gehen dann an
  * die Seite zurück), bzw. `null`, wenn PIDA nicht über `pida.js` geöffnet wurde.
  */
+/** So lange nach der Übergabe gelten neu erscheinende Dokumente als die übergebenen. */
+export const MAP_WINDOW_MS = 3000;
+
 export function connectEmbed(host: EmbedHost, win: Window = window): ((view: ViewState) => void) | null {
   if (!embedRequested(win)) return null;
   const opener = win.opener as Window;
@@ -79,6 +82,15 @@ export function connectEmbed(host: EmbedHost, win: Window = window): ((view: Vie
   /** Eingabepfad je übergebenem Dokument (Reihenfolge der Übergabe) */
   let inputs: string[] = [];
   const sent = new Set<number>();
+  /** Zuordnung abgeschlossen: Was der Benutzer danach selbst öffnet, geht nie an die Seite */
+  let mapped = false;
+  /** Frist abgelaufen; solange der Kern noch lädt (großes Dokument), bleibt die Zuordnung offen */
+  let expired = false;
+  let loading = false;
+  const closeMapping = () => {
+    expired = true;
+    if (!loading) mapped = true;
+  };
 
   const onMessage = (e: MessageEvent) => {
     // genau eine Übergabe, nur vom öffnenden Fenster; dessen Herkunft zeigt die Oberfläche an
@@ -88,16 +100,20 @@ export function connectEmbed(host: EmbedHost, win: Window = window): ((view: Vie
     inputs = e.data.files.map((f) => host.putFile(baseName(f.name), new Uint8Array(f.bytes)));
     setCaller({ origin: e.origin, count: inputs.length, returned: 0 });
     host.open(inputs);
+    // Die übergebenen Dokumente erscheinen sofort. Bleibt eines aus (z. B. nicht lesbar), darf ein später vom
+    // Benutzer geöffnetes Dokument nicht an seine Stelle treten.
+    setTimeout(closeMapping, MAP_WINDOW_MS);
   };
   win.addEventListener('message', onMessage);
   // `ready` enthält nichts Vertrauliches; die Herkunft der Seite ist hier noch nicht bekannt
   opener.postMessage({ pida: 1, type: 'ready', version: host.version }, '*');
 
-  /** Dokumentkennung des Kerns je übergebenem Dokument, sobald der Stapel sie zeigt */
+  /** Dokumentkennung des Kerns je übergebenem Dokument (nur sicher zugeordnete) */
   const docOf = new Map<number, number>();
+  /** Kennungen, die es vor der Übergabe schon gab: gehören dem Benutzer, nie der Seite */
+  const before = new Set<number>();
   /** zuletzt geöffnetes Dokument: Die Ergebnisseite nennt ihr Dokument nicht mehr */
   let lastDoc: number | null = null;
-  let lastName: string | null = null;
   const sendSigned = (index: number, path: string) => {
     sent.add(index);
     const bytes = host.readFile(path).slice().buffer;
@@ -109,24 +125,37 @@ export function connectEmbed(host: EmbedHost, win: Window = window): ((view: Vie
   };
 
   return (view) => {
-    if (!port) return;
     const items = view.batch?.items ?? [];
-    // Zuordnung über die Reihenfolge der Übergabe (gleichnamige Dateien bleiben so auseinander)
-    for (let i = 0; i < inputs.length; i++) {
-      if (docOf.has(i)) continue;
-      const taken = new Set(docOf.values());
-      const item = items.find((it) => !taken.has(it.doc) && it.name === baseName(inputs[i] ?? ''));
-      if (item) docOf.set(i, item.doc);
+    const current = view.document?.doc ?? null;
+    if (!port) {
+      if (inputs.length === 0) {
+        for (const it of items) before.add(it.doc);
+        if (current) before.add(current.id);
+      }
+      return;
     }
-    if (view.document) {
-      lastDoc = view.document.doc.id;
-      lastName = view.document.doc.name;
+    // Zuordnung genau einmal, mit dem ersten Stand nach der Übergabe, der neue Dokumente zeigt: in der Reihenfolge
+    // der Übergabe und nur bei gleichem Namen. Zurück geht ausschließlich, was hier zugeordnet wurde.
+    if (!mapped) {
+      const fresh = items.filter((it) => !before.has(it.doc)).map((it) => ({ id: it.doc, name: it.name }));
+      if (fresh.length === 0 && current && !before.has(current.id)) fresh.push({ id: current.id, name: current.name });
+      if (fresh.length > 0) {
+        mapped = true;
+        let next = 0;
+        inputs.forEach((input, i) => {
+          const at = fresh.findIndex((f, n) => n >= next && f.name === baseName(input));
+          if (at < 0) return;
+          docOf.set(i, (fresh[at] as { id: number }).id);
+          next = at + 1;
+        });
+      }
     }
+    loading = view.step.step === 'loading';
+    if (expired && !loading) mapped = true;
+    if (current) lastDoc = current.id;
     // einzelnes Dokument: Das Ergebnis steht auf der Seite „Signiert“, in `done` kommt es erst beim Weitergehen
     if (view.step.step === 'output' && view.step.result.path && !view.step.result.save_pending) {
-      // ohne Stapelübersicht kennt die Übergabe die Kennung nicht: dann über den Namen
-      const known = inputs.length === 1 ? 0 : indexOfDoc(lastDoc);
-      const index = known >= 0 ? known : inputs.findIndex((input, i) => !sent.has(i) && baseName(input) === lastName);
+      const index = indexOfDoc(lastDoc);
       if (index >= 0 && !sent.has(index)) sendSigned(index, view.step.result.path);
     }
     // Stapel: signierte Einträge gehen sofort zurück; aus dem Stapel entfernte gelten als abgebrochen
