@@ -35,7 +35,7 @@ import { CommandPalette, PALETTE_AVAILABLE, ShortcutsDialog } from '../features/
 import { QrPlaceholderDialog } from '../features/qr/QrPlaceholderDialog';
 import { SettingsPanel } from '../features/settings';
 import { cardMode, errorInCard, SigningCard } from '../features/signing';
-import { StackSwitcher, stackInfo } from '../features/stack';
+import { StackSwitcher, stackDocOpen, stackInfo } from '../features/stack';
 import { ParkedJoinDialog, StartView, type JoinRequest } from '../features/start';
 import { ErrorCard, FinishedCard, LoadingCard, StartingCard, WarningCard, Workspace } from '../features/workspace';
 import { translator } from '../i18n/catalog';
@@ -43,6 +43,7 @@ import { accessKeyFromEvent, trackAltKey, triggerAccessKey } from '../ui/AccessK
 import { Toasts } from '../ui/Toasts';
 import { batchNav, buildCommands, buildShortcuts, demoKeys } from './commands';
 import { AppContext, type AppContextValue, type SettingsSectionId, type ShellOverlay, type Toast } from './context';
+import { CallerBanner } from './CallerBanner';
 import { DownloadBanner } from './DownloadBanner';
 import { EMBLEM_DROP_EVENT } from './events';
 import { Header } from './Header';
@@ -595,8 +596,8 @@ export function App({
 
   // Umschalter nur mit Stapel: fällt der weg (Dokument geschlossen, Lauf), schließt er sich – nicht, während ein
   // Ereignis aus dem Umschalter (Entfernen, automatische Positionierung) das Dokument kurz schließt und wieder öffnet
-  const stack = stackInfo(current);
-  const hasStack = stack !== null;
+  // Er bleibt auch mit nur noch einem Dokument offen (Entfernen bis auf eines); erst ohne Dokument fällt er weg.
+  const hasStack = stackDocOpen(current);
   useEffect(() => {
     if (!hasStack && switching === null) setOverlay((o) => (o === 'stack' ? null : o));
   }, [hasStack, switching]);
@@ -827,7 +828,7 @@ export function App({
           <a className="skip-link" href="#main">
             {t.t('ng-ui-shell-skip')}
           </a>
-          {web ? <DownloadBanner /> : null}
+          {web ? <CallerBanner fallback={<DownloadBanner />} /> : null}
           <Header theme={theme} onTheme={setTheme} />
           <main
             id="main"
@@ -863,7 +864,7 @@ export function App({
             </Suspense>
           ) : null}
           {overlay === 'qr' ? <QrPlaceholderDialog onClose={() => setOverlay(null)} /> : null}
-          {overlay === 'stack' && current.batch && (stack || switching !== null) ? <StackSwitcher batch={current.batch} onClose={() => setOverlay(null)} /> : null}
+          {overlay === 'stack' && current.batch && (hasStack || switching !== null) ? <StackSwitcher batch={current.batch} onClose={() => setOverlay(null)} /> : null}
           <ShortcutsDialog isOpen={overlay === 'shortcuts'} onClose={() => setOverlay(null)} commands={commands} shortcuts={buildShortcuts(t, isMac)} />
           <Toasts toasts={toasts} onDismiss={dismiss} notices={current.notices} />
           {/* `data-live-announcer`: React Aria lässt die Region bei offenen Dialogen sichtbar (sonst inert, Ansagen gingen verloren) */}

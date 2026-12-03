@@ -201,7 +201,7 @@ describe('Überdeckung, Felder, Optionen', () => {
     expect(within(sticker()).queryByText('Überdeckt Inhalt')).not.toBeInTheDocument();
     // der Kern erfährt nichts davon; der Fokus steht auf „Signieren“ statt auf dem entfernten Knopf
     expect(mock.dispatched.filter((e) => e.type !== 'inspect_pages')).toHaveLength(sent);
-    expect(screen.getByRole('button', { name: /^Signieren/ })).toHaveFocus();
+    expect(screen.getByRole('button', { name: /^Alle \d+ signieren/ })).toHaveFocus();
     // Ansage ohne Warnung – und ohne „Freie Fläche“ (die Fläche ist nicht frei)
     const live = screen.getByTestId('live-region');
     await waitFor(() => expect(live).toHaveTextContent('Seite 3 von 3, linke obere Ecke 64 mm von links, 106 mm von unten.'));

@@ -4115,3 +4115,63 @@ sieht sie bei jedem Dokument – am Block, im Inspektor, in der Prüfung vor dem
 Tests: `crates/config/tests/settings_roundtrip.rs`, `crates/core-api/tests/settings.rs`, `settings_apply.rs`,
 `features/workspace/workspace.test.tsx`, `features/workspace/placement.test.ts`, `features/settings/settings.test.tsx`,
 `core/mock/mock.test.ts`, `core/contract.test.ts`.
+
+### Nachtrag 36 (2.12.2026): Übergabe aus fremden Webseiten (`pida.js`, experimentell)
+
+**Anlass.** Eine Fachanwendung im Browser soll PDFs an PIDA Web übergeben, dort mit der gewohnten Oberfläche (auch im
+Stapel) signieren lassen und die signierten PDFs zurückbekommen – wie „Einfach signieren“ von PDF-AS-Web
+(`pdf.egiz.gv.at/einfach-signieren`), aber ohne dass die Dokumente an einen Server gehen.
+
+**Entscheidung.**
+
+- **Schnittstelle:** `apps/web/sdk/pida.js`, ein ES-Modul neben der Seite (`https://<PIDA Web>/pida.js`, mit
+  `Access-Control-Allow-Origin: *`): `const { documents, completed } = await sign(files, { locale, onDocument, signal })`.
+- **Eigenes Fenster statt iframe:** `sign` öffnet PIDA Web mit `?embed=1` (mittig, in einer Benutzeraktion). Die
+  Adresszeile zeigt PIDA, die A-Trust-Anmeldung läuft wie sonst, und das Einbettungsverbot (`frame-ancestors 'none'`,
+  `X-Frame-Options: DENY`) bleibt.
+- **Übergabe im Browser:** PIDA meldet sich beim öffnenden Fenster (`ready`), nimmt genau eine Übergabe nur von diesem
+  Fenster an (`open`: PDFs als Bytes und ein `MessagePort`) und gibt jedes fertige Dokument über den Kanal zurück
+  (`document`, zuletzt `done`). Kein Upload, kein Download-Link; in diesem Fall auch kein zusätzlicher Download.
+- **Hinweis statt Rückfrage (ADR 0003):** Ganz oben steht, von welcher Herkunft die Dokumente kommen und dass sie
+  dorthin zurückgehen (`CallerBanner`, anstelle des Download-Banners).
+- **Zuordnung:** über die Reihenfolge der Übergabe (gleichnamige Dateien bleiben auseinander); ein aus dem Stapel
+  entferntes Dokument gilt als abgebrochen. Schließt der Benutzer das Fenster vorher, bleibt der Rest „pending“.
+- **Offen für alle Herkünfte:** keine Liste erlaubter Seiten. Der Schutz ist, dass der Benutzer Dokument und Herkunft
+  sieht und selbst signiert.
+
+**Stand.** Experimentell: Namen und Optionen können sich ändern; Signaturposition und weitere Vorgaben fehlen noch.
+Demo: `apps/web/einfach-signieren` (DE/EN, Ablagefläche), ausgeliefert neben der Seite unter `/einfach-signieren/` –
+dazu bildet der Web-Server Ordner auf ihre `index.html` ab. Das Skript der Demo ist eine eigene Datei
+(`script-src 'self'`). Von einer anderen Herkunft ausgeliefert zeigt `?pida=https://…/` auf PIDA Web.
+
+### Nachtrag 37 (2.12.2026): Im Stapel signiert der Hauptknopf alle
+
+**Anlass.** Mit mehreren Dokumenten im Stapel stand im Arbeitsbereich „Signieren“ und darunter der Verweis „Alle n
+Dokumente im Stapel“. „Signieren“ nennt kein Objekt – man konnte es für den ganzen Stapel halten –, und der Verweis
+las sich wie die Erläuterung dazu.
+
+**Entscheidung.** Sobald das offene Dokument Teil eines Stapels ist (`stackInfo`):
+
+- Hauptknopf **„Alle n signieren“** (n = signierbare Dokumente, das offene zählt mit; ⌘/Strg+↵ folgt ihm): führt wie
+  „Alle signieren“ im Umschalter in die Kartenansicht und startet dort.
+- darunter **„Nur dieses signieren“** – das bisherige „Signieren“ für das offene Dokument.
+- der Verweis in den Umschalter heißt „Stapel mit n Dokumenten anzeigen“; schmal teilt er sich die Zeile mit „Nur
+  dieses signieren“.
+
+Ohne Stapel bleibt es bei einem Knopf „Signieren“.
+
+
+### Nachtrag 38 (3.12.2026): Entfernen verlässt den Umschalter nicht
+
+**Anlass.** Wer im Umschalter ein Dokument entfernte, fand sich teils außerhalb wieder: beim offenen Dokument schloss
+der Umschalter, und sobald nur noch ein Dokument übrig war, fiel er weg (er galt erst ab zwei Dokumenten).
+
+**Entscheidung.** Entfernen lässt den Umschalter offen:
+
+- das offene Dokument entfernt: Das nächste, das sich öffnen lässt, öffnet sich dahinter; der Umschalter bleibt.
+- bis auf ein Dokument entfernt: Der Umschalter bleibt mit diesem einen offen (`stackDocOpen`); Zähler und „Alle n
+  signieren“ gibt es weiterhin erst ab zwei Dokumenten.
+- das letzte Dokument entfernt: Startseite.
+
+Lässt sich nach dem Entfernen des offenen Dokuments keines der übrigen öffnen (nur signierte oder abgelehnte), schließt
+der Umschalter in die Kartenansicht.

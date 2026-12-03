@@ -27,6 +27,7 @@ import { IconEyeOff, IconFitWidth, IconQr, IconSidebar, IconSignature, IconZoomI
 import { accessibilityOf } from '../accessibility';
 import { AddFab } from '../stack';
 import { Inspector } from './Inspector';
+import { stackInfo } from '../stack/stack';
 import { webProfile } from '../../core/web-profile';
 import { SignCheck } from './SignCheck';
 import { signerChoice } from './signers';
@@ -69,7 +70,7 @@ export function Workspace({ doc }: { doc: DocumentView }) {
 }
 
 function WorkspaceView({ doc }: { doc: DocumentView }) {
-  const { t, view, dispatch, announce, registerSign, overlay } = useApp();
+  const { t, view, dispatch, announce, registerSign, overlay, signAllFromStack } = useApp();
   const narrow = useNarrow();
   const sizes = useMemo(() => displayPages(doc), [doc]);
   const maxW = Math.max(...sizes.map((s) => s[0]));
@@ -314,10 +315,12 @@ function WorkspaceView({ doc }: { doc: DocumentView }) {
       setChecking(true);
     } else proceed();
   }, [view.actions.sign, check, proceed]);
+  // ⌘↵ folgt dem Hauptknopf: im Stapel „Alle signieren“ (Nachtrag 37), sonst dieses Dokument
+  const inStack = stackInfo(view) !== null;
   useEffect(() => {
-    registerSign(sign);
+    registerSign(inStack ? signAllFromStack : sign);
     return () => registerSign(null);
-  }, [sign, registerSign]);
+  }, [sign, inStack, signAllFromStack, registerSign]);
 
   const zoomBy = useCallback(
     (dir: 1 | -1) => {

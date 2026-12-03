@@ -153,14 +153,17 @@ describe('Mobile-Stile', () => {
     expect(css.indexOf(sel)).toBeGreaterThan(css.indexOf('\n.step-actions {'));
   });
 
-  it('schmal: der Verweis „Alle n Dokumente im Stapel“ bleibt unter „Signieren“ sichtbar, „Zurück zum Stapel“ nicht', () => {
+  it('schmal: der Verweis „Stapel mit n Dokumenten anzeigen“ bleibt unter „Signieren“ sichtbar, „Zurück zum Stapel“ nicht', () => {
     const ws = read('features/workspace/workspace.css');
     expect(ruleInMedia(ws, '(max-width: 760px)', '.inspector-footer .insp-back')).toMatch(/display:\s*none/);
     const stack = ruleInMedia(ws, '(max-width: 760px)', '.inspector-footer .insp-back.insp-stack');
     expect(stack).toMatch(/display:\s*inline-flex/);
-    // eigene Zeile über die ganze Breite, Tippfläche 44 px
-    expect(stack).toMatch(/flex:\s*1 0 100%/);
+    // eigene Zeile unter dem Hauptknopf, geteilt mit „Nur dieses signieren“ (Nachtrag 37); Tippfläche 44 px
+    expect(stack).toMatch(/flex:\s*1 1 40%/);
     expect(stack).toMatch(/min-height:\s*44px/);
+    const only = ruleInMedia(ws, '(max-width: 760px)', '.inspector-footer .sign-only');
+    expect(only).toMatch(/flex:\s*1 1 40%/);
+    expect(only).toMatch(/min-height:\s*44px/);
     expect(ruleInMedia(ws, '(max-width: 760px)', '.inspector-footer')).toMatch(/flex-wrap:\s*wrap/);
   });
 

@@ -32,6 +32,7 @@ import { useId, useRef, useState } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
 import { useApp } from '../../app/context';
 import { stackInfo } from '../stack/stack';
+import { isSignable } from '../batch/texts';
 import { tileScale } from '../../core/bridge';
 import { defaultDocumentDetection } from '../../core/defaults';
 import { isMobile, type BlockSlotView, type DocumentView, type Lang, type StepView } from '../../core/types';
@@ -70,7 +71,7 @@ export function Inspector({
   signMode: boolean;
   onSign: () => void;
 }) {
-  const { t, view, dispatch, openSettings, bridge, setOverlay, showStack, ignoreOverlap } = useApp();
+  const { t, view, dispatch, openSettings, bridge, setOverlay, showStack, ignoreOverlap, signAllFromStack } = useApp();
   const { mod, enter } = useModKey();
   const a11y = accessibilityOf(view);
   // Bottom-Sheet: beginnt die Platzierung mit der Methodenwahl, ist es gleich aufgeklappt
@@ -107,6 +108,8 @@ export function Inspector({
   const backToBatch = view.batch?.open_item === doc.doc.id;
   // mit mehreren Dokumenten im Stapel: der Umschalter mit den Vorschauen statt der Stapelübersicht (Nachtrag 32)
   const stack = stackInfo(view) !== null;
+  // im Stapel signiert der Hauptknopf alle (Nachtrag 37): so viele sind es – das offene Dokument zählt mit
+  const signableCount = (view.batch?.items ?? []).filter((i) => isSignable(i) || i.doc === doc.doc.id).length;
   const newPageReason = !c.new_page_allowed ? (reason('ng-constraint-signed') ?? reason('ng-constraint-certified') ?? t.t('ng-ui-insp-new-page-locked')) : null;
   const invisibleReason = !c.visible_allowed ? (reason('ng-constraint-invisible-profile') ?? null) : null;
   // Platzierung ohne Vorschau (docs/analyse/06): mit „Barrierefreie Bedienung“ als erster Abschnitt, sonst eingeklappt
@@ -513,13 +516,15 @@ export function Inspector({
       {!warning ? (
         <div className={`inspector-footer${choice ? '' : ' is-single'}`}>
           {narrow && choice ? <div className="inspector-footer-chip">{chip(true)}</div> : null}
+          {/* Im Stapel (Nachtrag 37): Der Hauptknopf signiert alle – „Signieren“ allein ließ offen, ob dieses Dokument
+              oder der Stapel gemeint ist. Das einzelne Dokument steht als zweiter Knopf darunter. */}
           <AccessButton
-            msg={signatures > 1 ? 'ng-ui-insp-sign-times' : 'ng-ui-insp-sign'}
-            args={signatures > 1 ? { n: signatures } : undefined}
+            msg={stack ? 'ng-ui-insp-sign-all' : signatures > 1 ? 'ng-ui-insp-sign-times' : 'ng-ui-insp-sign'}
+            args={stack ? { n: signableCount } : signatures > 1 ? { n: signatures } : undefined}
             variant="primary"
             size="lg"
             className="sign-button"
-            onPress={onSign}
+            onPress={stack ? signAllFromStack : onSign}
             // ohne Signiermittel (die Richtlinie schließt jedes aus) sperrt der Kern `actions.sign` (Nachtrag 20)
             isDisabled={!view.actions.sign}
             // beim Öffnen gesperrt = bereit: Fokus auf „Signieren“ (React Aria wertet `autoFocus` nur beim Einhängen
@@ -529,6 +534,11 @@ export function Inspector({
           >
             <Keys keys={[mod, enter]} decorative />
           </AccessButton>
+          {stack ? (
+            <Button variant="secondary" className="sign-only" onPress={onSign} isDisabled={!view.actions.sign} data-testid="sign-only">
+              {t.t('ng-ui-insp-sign-only')}
+            </Button>
+          ) : null}
           {stack ? (
             <Button variant="ghost" size="sm" className="insp-back insp-stack" onPress={() => setOverlay('stack')} isDisabled={!editable}>
               {t.t('ng-ui-stack-show', { n: view.batch?.items.length ?? 0 })}

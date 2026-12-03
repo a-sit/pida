@@ -17,6 +17,13 @@ ng-ui-shell-dl-banner = PIDA is also available as an app for Windows, macOS, Lin
 ng-ui-shell-dl-banner-short = PIDA as an app
 ng-ui-shell-dl-cta = Go to downloads
 ng-ui-shell-dl-hide = Hide notice
+# Web-Variante: Übergabe aus einer fremden Seite (pida.js, Prototyp)
+ng-ui-shell-embed-region = Handover from a web page
+ng-ui-shell-embed-banner = { $count ->
+    [one] This document comes from { $origin }. After signing it is returned there.
+   *[other] These { $count } documents come from { $origin }. After signing they are returned there.
+}
+ng-ui-shell-embed-returned = { $returned } of { $count } returned
 ng-ui-shell-dl-title = PIDA as an app
 ng-ui-shell-dl-subtitle = With additional features, such as saved settings and – on a computer – keystore and smart card.
 ng-ui-shell-dl-desktop = Computer
@@ -213,7 +220,7 @@ ng-ui-stack-next = Next document
 ng-ui-stack-title = Documents in the batch
 ng-ui-stack-current = { $name }, open
 ng-ui-stack-new = New
-ng-ui-stack-show = All { $n } documents in the batch
+ng-ui-stack-show = Show batch of { $n } documents
 ng-ui-shell-cmd-switch = Switch document …
     .keywords = batch documents switcher preview next previous
 ng-ui-ws-toggle-pages = Show/hide page sidebar
@@ -348,6 +355,10 @@ ng-ui-ws-share-hint = Shared several PDFs? iOS only passes on the first one. For
 ng-ui-ws-share-hint-dismiss = Hide hint
 ng-ui-insp-sign = Sign
     .accesskey = S
+# im Stapel: Hauptknopf signiert alle, der zweite nur das offene Dokument (ADR 0004 Nachtrag 37)
+ng-ui-insp-sign-all = Sign all { $n }
+    .accesskey = S
+ng-ui-insp-sign-only = Sign only this one
 # Several signature blocks in one document, one signature per block (core: `DocumentView::blocks`)
 ng-ui-insp-blocks = Signature blocks
 ng-ui-insp-blocks-hint = Each block gets its own signature – in this order.

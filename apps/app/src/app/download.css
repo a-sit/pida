@@ -208,3 +208,20 @@
 .dl-ico-android path:nth-child(4) {
   stroke: #3ddc84;
 }
+
+/* Übergabe aus einer fremden Seite (CallerBanner.tsx): gleicher Platz wie das Download-Banner */
+.embed-banner {
+  justify-content: center;
+  flex-wrap: wrap;
+  padding-top: calc(env(safe-area-inset-top) + 10px);
+  padding-bottom: 10px;
+  color: var(--c-text);
+}
+.embed-banner strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.embed-banner-count {
+  color: var(--c-text-2);
+  white-space: nowrap;
+}
