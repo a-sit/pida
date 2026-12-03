@@ -428,14 +428,41 @@ describe('Umschalter mit Vorschauen', () => {
     expect(sessions(mock.dispatched)).toEqual([]);
   });
 
-  it('das offene Dokument aus dem Umschalter entfernt: er schließt, weiter mit dem nächsten, das sich öffnen lässt', async () => {
+  it('das offene Dokument aus dem Umschalter entfernt: er bleibt offen, weiter mit dem nächsten, das sich öffnen lässt', async () => {
     const { mock, user } = renderApp({ view: stackView() });
     const dialog = await open(user);
     // hier das vorige, „Auftrag.pdf“
     await user.click(within(dialog).getByRole('button', { name: '„Vertrag.pdf“ aus dem Stapel entfernen' }));
     await waitFor(() => expect(stackEvents(mock)).toEqual([{ type: 'back_to_batch' }, { type: 'remove_from_batch', doc: DOC.id }, { type: 'open_batch_item', doc: 2 }]));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dokumente im Stapel' })).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: 'Dokumente im Stapel' })).toBeInTheDocument();
     expect(sessions(mock.dispatched)).toEqual([]);
+  });
+
+  it('Mock-Kern: Entfernen verlässt den Umschalter nicht – auch nicht beim offenen Dokument oder mit nur noch einem; erst das letzte führt zur Startseite', async () => {
+    const { mock, user } = renderApp({ scenario: 'contract', pickFilesResult: [`${DIR}/Angebot.pdf`, `${DIR}/Auftrag.pdf`] });
+    await screen.findByRole('application', { name: 'Signaturblock' });
+    await user.click(await fab());
+    await user.click(await within(header()).findByRole('button', { name: /^Dokument 2 von 3/ }));
+    let dialog = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+    // das offene Dokument: weiter mit dem nächsten, der Umschalter bleibt
+    await user.click(await within(dialog).findByRole('button', { name: '„Angebot.pdf“ aus dem Stapel entfernen' }));
+    await waitFor(async () => expect((await mock.view()).batch?.items.map((i) => i.name)).toEqual(['Vertrag.pdf', 'Auftrag.pdf']));
+    dialog = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+    expect(await within(dialog).findByRole('button', { name: 'Auftrag.pdf, geöffnet' })).toBeInTheDocument();
+    // bis auf eines: der Umschalter bleibt mit dem einen Dokument offen
+    const removeVertrag = await within(dialog).findByRole('button', { name: '„Vertrag.pdf“ aus dem Stapel entfernen' });
+    await waitFor(() => expect(removeVertrag).toBeEnabled());
+    await user.click(removeVertrag);
+    await waitFor(async () => expect((await mock.view()).batch?.items.map((i) => i.name)).toEqual(['Auftrag.pdf']));
+    await waitFor(async () => expect((await mock.view()).document?.doc.name).toBe('Auftrag.pdf'));
+    dialog = await screen.findByRole('dialog', { name: 'Dokumente im Stapel' });
+    expect(within(dialog).queryByText('Vertrag.pdf')).not.toBeInTheDocument();
+    // das letzte: Startseite
+    const removeLast = await within(dialog).findByRole('button', { name: '„Auftrag.pdf“ aus dem Stapel entfernen' });
+    await waitFor(() => expect(removeLast).toBeEnabled());
+    await user.click(removeLast);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Was möchten Sie signieren?' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Dokumente im Stapel' })).not.toBeInTheDocument();
   });
 
   it('die Karte des offenen Dokuments zeigt dessen Stand aus dem Arbeitsbereich: „Bereit“ bzw. nach eigenem Platzieren „Positioniert“', async () => {

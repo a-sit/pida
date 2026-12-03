@@ -116,10 +116,11 @@ export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewD
   const manualPlans = batch.manual_plans + (openManual ? 1 : 0);
   const remove = (doc: DocId) => {
     if (doc !== openDoc) return send({ type: 'remove_from_batch', doc });
-    // das offene Dokument entfernt: weiter mit dem nächsten, das sich öffnen lässt (sonst die Seitenlage)
+    // das offene Dokument entfernt: weiter mit dem nächsten, das sich öffnen lässt – der Umschalter bleibt offen.
+    // Lässt sich keines öffnen, schließt er: Seitenlage bzw., war es das letzte Dokument, die Startseite
     const at = batch.items.findIndex((i) => i.doc === doc);
     const next = batch.items.slice(at + 1).find(isOpenable) ?? batch.items.slice(0, at).reverse().find(isOpenable);
-    onClose?.();
+    if (!next) onClose?.();
     send({ type: 'remove_from_batch', doc }, next ? next.doc : null);
   };
   const open = (doc: DocId) => {

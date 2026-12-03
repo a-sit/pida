@@ -4160,3 +4160,18 @@ las sich wie die Erläuterung dazu.
 
 Ohne Stapel bleibt es bei einem Knopf „Signieren“.
 
+
+### Nachtrag 38 (3.12.2026): Entfernen verlässt den Umschalter nicht
+
+**Anlass.** Wer im Umschalter ein Dokument entfernte, fand sich teils außerhalb wieder: beim offenen Dokument schloss
+der Umschalter, und sobald nur noch ein Dokument übrig war, fiel er weg (er galt erst ab zwei Dokumenten).
+
+**Entscheidung.** Entfernen lässt den Umschalter offen:
+
+- das offene Dokument entfernt: Das nächste, das sich öffnen lässt, öffnet sich dahinter; der Umschalter bleibt.
+- bis auf ein Dokument entfernt: Der Umschalter bleibt mit diesem einen offen (`stackDocOpen`); Zähler und „Alle n
+  signieren“ gibt es weiterhin erst ab zwei Dokumenten.
+- das letzte Dokument entfernt: Startseite.
+
+Lässt sich nach dem Entfernen des offenen Dokuments keines der übrigen öffnen (nur signierte oder abgelehnte), schließt
+der Umschalter in die Kartenansicht.

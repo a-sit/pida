@@ -5,4 +5,4 @@
 export { AddFab } from './AddFab';
 export { StackCounter } from './StackCounter';
 export { StackSwitcher } from './StackSwitcher';
-export { stackInfo, type StackInfo } from './stack';
+export { stackDocOpen, stackInfo, type StackInfo } from './stack';
