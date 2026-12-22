@@ -11,6 +11,9 @@ Environment=PIDA_WEB_BIND=127.0.0.1:1442
 EnvironmentFile=-/etc/pida-web/pida-web.env
 ExecStart=@BINDIR@/pida-web-server --bind ${PIDA_WEB_BIND} --dir @DATADIR@
 Restart=on-failure
+# Speicher für Anfragen begrenzt der Server selbst (512 MB); das hier fängt den Rest ab
+MemoryMax=1G
+LimitNOFILE=16384
 # eigener, rechteloser Benutzer; der Server speichert nichts
 DynamicUser=yes
 NoNewPrivileges=yes
