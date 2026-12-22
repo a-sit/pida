@@ -294,6 +294,62 @@ fn files_added_to_the_overview_and_while_running_are_not_part_of_the_run() {
     assert_eq!(status(&d.state, 4), BatchItemStatus::Analyzing);
 }
 
+/// Übersicht nach einem Lauf über `docs` (alle anderen Einträge bleiben offen).
+fn after_run(ids: &[u64], docs: &[u64]) -> State {
+    let mut d = Driver::new(started(overview(ids), BackendId::Keystore, docs, ExistingPolicy::KeepBoth));
+    d.finish();
+    assert!(matches!(d.state, State::BatchOverview { .. }) && batch_of(&d.state).last_run.is_some());
+    d.state
+}
+
+#[test]
+fn one_file_after_a_completed_batch_opens_directly() {
+    for event in [Event::FilesAdded(vec![doc(3)]), Event::MoreFilesAdded(vec![doc(3)])] {
+        let t = step(after_run(&[1, 2], &[1, 2]), event, &ctx());
+        let State::Analyzing { queue } = &t.state else { panic!("{:?}", t.state) };
+        assert_eq!(queue.current_id(), Some(DocId(3)));
+        assert!(queue.batch.is_none() && queue.pending.is_empty(), "der alte Stapel ist weg");
+        assert_eq!(queue.done.len(), 2, "die Ergebnisse bleiben");
+        assert!(t.effects.contains(&Effect::Analyze(DocId(3))));
+        assert_eq!(opens(&t.effects), 0);
+    }
+    // dieselbe Datei noch einmal: signiert ist nicht offen
+    let again = pida_workflow::InputDocument::new(DocId(9), doc(1).path);
+    let t = step(after_run(&[1, 2], &[1, 2]), Event::FilesAdded(vec![again]), &ctx());
+    assert!(matches!(&t.state, State::Analyzing { queue } if queue.current_id() == Some(DocId(9))));
+}
+
+#[test]
+fn several_files_after_a_completed_batch_start_a_new_one() {
+    let t = step(after_run(&[1, 2], &[1, 2]), Event::FilesAdded(vec![doc(3), doc(4)]), &ctx());
+    assert!(matches!(t.state, State::BatchOverview { .. }));
+    let batch = batch_of(&t.state);
+    assert_eq!(batch.items.iter().map(|i| i.doc.0).collect::<Vec<_>>(), vec![3, 4]);
+    assert!(batch.last_run.is_none(), "keine Zusammenfassung des alten Stapels");
+}
+
+#[test]
+fn unfinished_documents_stay_when_files_arrive_after_a_run() {
+    let s = after_run(&[1, 2, 3], &[1, 2]);
+    let t = step(s.clone(), Event::FilesAdded(vec![doc(4)]), &ctx());
+    let batch = batch_of(&t.state);
+    assert_eq!(batch.items.iter().map(|i| i.doc.0).collect::<Vec<_>>(), vec![3, 4], "nur Signierte verschwinden");
+    assert!(batch.last_run.is_none());
+    assert_eq!(status(&t.state, 3), BatchItemStatus::Ready);
+    // nur Duplikate: nichts ändert sich, auch die Zusammenfassung bleibt
+    let same = pida_workflow::InputDocument::new(DocId(9), doc(3).path);
+    let t = step(s.clone(), Event::FilesAdded(vec![same]), &ctx());
+    assert_eq!((t.state, t.effects), (s, vec![]));
+}
+
+#[test]
+fn file_after_a_parked_completed_batch_opens_directly_without_the_added_notice() {
+    let parked = step(after_run(&[1, 2], &[1, 2]), Event::WentHome, &ctx()).state;
+    let t = step(parked, Event::FilesAdded(vec![doc(3)]), &ctx());
+    assert!(matches!(&t.state, State::Analyzing { queue } if queue.batch.is_none() && !queue.parked));
+    assert!(!t.effects.iter().any(|e| matches!(e, Effect::NotifyWith(..))), "{:?}", t.effects);
+}
+
 // ------------------------------------------------------------------------------------------------
 // Einzeldokument aus der Übersicht
 // ------------------------------------------------------------------------------------------------

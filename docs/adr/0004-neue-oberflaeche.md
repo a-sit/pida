@@ -4175,3 +4175,20 @@ der Umschalter, und sobald nur noch ein Dokument übrig war, fiel er weg (er gal
 
 Lässt sich nach dem Entfernen des offenen Dokuments keines der übrigen öffnen (nur signierte oder abgelehnte), schließt
 der Umschalter in die Kartenansicht.
+
+### Nachtrag 39 (22.12.2026): Neue Dokumente nach einem fertigen Stapel beginnen neu
+
+**Anlass.** Kam nach einem Stapellauf ein weiteres PDF an („Öffnen mit“, „+ PDF“), hängte PIDA es an den fertigen
+Stapel: Statt des Dokuments öffnete sich die Stapelübersicht mit allen schon signierten Karten.
+
+**Entscheidung.** Signierte und abgelehnte Einträge gehören zum alten Stapel. Kommen neue Dokumente, verschwinden sie
+samt Zusammenfassung aus der Übersicht (`retire_settled`; die Ergebnisse bleiben in der Ergebnisliste):
+
+- alles erledigt, ein neues Dokument: Es öffnet sich direkt im Arbeitsbereich.
+- alles erledigt, mehrere neue: neuer Stapel nur mit ihnen.
+- noch Offenes (fehlgeschlagen, übersprungen, abgebrochen, nicht begonnen): bleibt und bildet mit den neuen den Stapel –
+  es soll nicht unbemerkt verloren gehen.
+- nur Dateien, die schon offen im Stapel liegen: nichts ändert sich.
+
+Dasselbe gilt für einen geparkten fertigen Stapel. Solange noch kein Lauf stattfand und etwas offen ist, bleibt ein Stapel
+beim Hinzufügen unverändert.

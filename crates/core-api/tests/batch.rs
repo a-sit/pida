@@ -531,6 +531,15 @@ async fn run_with_one_login_and_one_confirmation_per_document() {
         stored.iter().map(|e| e.path.clone()).collect::<Vec<_>>(),
         [out.join("Beilage_signed.pdf"), out.join("Antrag_signed.pdf"), out.join("Vertrag_signed.pdf")]
     );
+
+    // danach ein weiteres PDF („Öffnen mit“, ADR 0004 Nachtrag 39): direkt im Arbeitsbereich, ohne den alten Stapel
+    core.dispatch(UiEvent::OpenFiles { paths: vec![copy_pdf(TEXT_PDF, &fx.dir("in"), "Neu.pdf")], mode: None });
+    let v = wait_for(&core, "neues Dokument im Arbeitsbereich", |v| {
+        v.document.as_ref().is_some_and(|d| d.doc.name == "Neu.pdf" && d.phase == pida_core_api::DocumentPhase::Editing)
+    })
+    .await;
+    assert!(v.batch.is_none(), "der fertige Stapel ist weg");
+    assert_eq!(v.done.len(), 3, "die Ergebnisse bleiben");
 }
 
 // ------------------------------------------------------------------------------------------------
