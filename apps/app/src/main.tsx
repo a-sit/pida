@@ -22,13 +22,15 @@ async function bridge(): Promise<Bridge> {
   if (!forceMock && inTauri()) return createTauriBridge();
   // Web-Variante (`npm run build:web`): Rust-Kern als WebAssembly im Browser (eigener Chunk)
   if (import.meta.env.VITE_WEB === '1') return (await import('./core/web')).createWebBridge();
-  // Ausgeliefert nie auf den Mock-Kern zurückfallen: Er täuschte Signaturen vor
-  if (!forceMock && !import.meta.env.DEV) throw new Error('ng-ui-bridge-error');
-  // Mock-Kern nur bei Bedarf laden (eigener Chunk, nicht im Startpfad der App).
-  const { MockCore: Mock, MOCK_SCENARIOS } = await import('./core/mock');
-  const mock = new Mock(mockOptionsFromUrl(window.location.search, MOCK_SCENARIOS));
-  installBrowserDrop(mock);
-  return mock;
+  // Mock-Kern (eigener Chunk) nur in Entwicklung und Vorschau; die Bedingung steht direkt hier, damit er in
+  // ausgelieferten Paketen gar nicht enthalten ist: Er täuschte Signaturen vor
+  if (import.meta.env.DEV || import.meta.env.VITE_MOCK === '1') {
+    const { MockCore: Mock, MOCK_SCENARIOS } = await import('./core/mock');
+    const mock = new Mock(mockOptionsFromUrl(window.location.search, MOCK_SCENARIOS));
+    installBrowserDrop(mock);
+    return mock;
+  }
+  throw new Error('ng-ui-bridge-error');
 }
 
 /**
