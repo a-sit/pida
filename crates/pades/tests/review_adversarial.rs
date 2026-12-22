@@ -611,3 +611,26 @@ fn parent_tree_next_key_at_the_limit_skips_the_pdfua_addition() {
     let prepared = pida_pades::prepare(&doc, &planned.plan, Some(&signer.chain)).unwrap();
     assert!(prepared.notices().iter().any(|n| n == pida_pades::NOTICE_PDFUA_SKIPPED), "{:?}", prepared.notices());
 }
+
+/// `/Annots` der Seite, `/Fields` und `/DR` des AcroForms verweisen ins Leere: wie fehlend behandelt – signierbar, und
+/// die Selbstprüfung besteht.
+#[test]
+fn dangling_references_count_as_missing() {
+    let base = simple();
+    let page_id = base.pages()[0].object_id;
+    let src = derive(&base, |b, catalog| {
+        let mut page = base.get_object(page_id).unwrap().as_dict().unwrap().clone();
+        page.set("Annots", Object::Reference((9001, 0)));
+        b.update_object(page_id, Object::Dictionary(page)).unwrap();
+        let mut acro = Dictionary::new();
+        acro.set("Fields", Object::Reference((9002, 0)));
+        acro.set("DR", Object::Reference((9003, 0)));
+        catalog.set("AcroForm", Object::Dictionary(acro));
+    });
+    let mut signer = KeystoreSigner::open("test-rsa2048");
+    let plan = SignPlan::invisible(pida_pades::local_signing_time());
+    let prepared = prepare(&src, &plan, Some(&signer.chain)).expect("vorbereitet");
+    let signed = signer.sign(prepared).expect("signiert");
+    let ctx = CheckContext { source: &src, expected_signer: Some(&signer.chain.signer), renderer: None };
+    signed.self_check(&ctx).expect("Selbstprüfung");
+}

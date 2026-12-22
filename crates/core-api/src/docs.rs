@@ -187,6 +187,17 @@ pub(crate) fn load(
     }
     let warnings = report.findings.iter().filter(|f| f.warning).map(|f| f.code.clone()).collect();
     let data = Arc::new(DocData::new(id, path.to_path_buf(), Arc::new(src), report));
+    // Anzeige und Signatur müssen dieselben Seiten meinen (z. B. doppelt eingetragene Seite): sonst scheiterte erst die
+    // Selbstprüfung nach der Freigabe
+    if let Some(Ok(shown)) = renderer.map(|r| data.with_renderer(r, |r| r.page_count()))
+        && shown != data.pages.len()
+    {
+        tracing::warn!(shown, parsed = data.pages.len(), "Seitenzahl uneindeutig – Dokument abgelehnt");
+        return Err(WorkflowError::Rejected {
+            class: AcceptanceClass::K5Rejected,
+            code: "ng-document-rejected".into(),
+        });
+    }
     let placeholder = if placeholder_search { find_placeholder(&data, fields, renderer) } else { None };
     let qr_searched = placeholder_search && !fields;
     Ok(Loaded { data, placeholder, warnings, qr_searched })

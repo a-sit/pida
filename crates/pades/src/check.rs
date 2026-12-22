@@ -28,7 +28,8 @@ use std::collections::{BTreeSet, HashSet};
 
 use pida_pdf_cos::{Dictionary, Object, ObjectId, ObjectLocation, SourcePdf};
 
-use crate::signed::{Invariant, InvariantViolation, SignedMeta};
+use crate::prepared::PreparedMeta;
+use crate::signed::{Invariant, InvariantViolation};
 use crate::util::{append_only, as_ref_id, changed_keys, key_text, same};
 
 fn violation(detail: impl Into<String>) -> InvariantViolation {
@@ -167,9 +168,11 @@ fn only_added(
 fn arrays_appended(src: &SourcePdf, old: &Dictionary, new: &Dictionary, keys: &[&[u8]]) -> bool {
     keys.iter().all(|k| match (old.get(k), new.get(k)) {
         (Ok(Object::Array(a)), Ok(Object::Array(b))) => append_only(a, b),
-        (Ok(Object::Reference(r)), Ok(Object::Array(b))) => {
-            matches!(src.get_object(*r), Ok(Object::Array(a)) if append_only(a, b))
-        }
+        (Ok(o @ Object::Reference(_)), Ok(Object::Array(b))) => match src.resolve(o) {
+            Ok(Object::Array(a)) => append_only(a, b),
+            // Verweis ins Leere bzw. auf etwas anderes: wie fehlend (`build::register_annot`)
+            _ => b.len() == 1,
+        },
         // ein direkter Wert, der kein Array ist (beschädigt), wird wie fehlend durch ein neues
         // Array mit genau dem neuen Eintrag ersetzt (`build::update_acroform`, PDFBox)
         (Ok(x), Ok(Object::Array(b))) if !matches!(x, Object::Array(_) | Object::Reference(_)) => b.len() == 1,
@@ -296,9 +299,9 @@ fn check_catalog(src: &SourcePdf, id: ObjectId, o: &Dictionary, n: &Dictionary) 
     }
 }
 
-pub(crate) fn allowed_changes(src: &SourcePdf, new: &SourcePdf, meta: &SignedMeta) -> Result<(), InvariantViolation> {
+pub(crate) fn allowed_changes(src: &SourcePdf, new: &SourcePdf, meta: &PreparedMeta) -> Result<(), InvariantViolation> {
     let base = src.len();
-    let build = &meta.prepared.build;
+    let build = &meta.build;
     let roles = collect_roles(src);
 
     // Trailer
@@ -401,9 +404,9 @@ fn check_changed(
     old: &Object,
     new: &Object,
     roles: &Roles,
-    meta: &SignedMeta,
+    meta: &PreparedMeta,
 ) -> Result<(), InvariantViolation> {
-    let build = &meta.prepared.build;
+    let build = &meta.build;
     match (old, new) {
         (Object::Array(a), Object::Array(b)) => {
             let allowed = roles.arrays.contains(&id) || (Some(id) == roles.pages_kids && build.new_page_id.is_some());
@@ -497,7 +500,7 @@ mod tests {
     use super::*;
     use crate::build::BuildMeta;
     use crate::prepared::PreparedMeta;
-    use pida_cades::{Certificate, CmsProfile};
+    use pida_cades::CmsProfile;
     use pida_pdf_cos::{Limits, Stream, StringFormat};
     use pida_pdf_incremental::{IncrementBuilder, IncrementOptions, SignatureDictSpec};
 
@@ -529,27 +532,21 @@ mod tests {
         f(&mut b);
         let inc = b.build().unwrap();
         let new = SourcePdf::open(inc.to_vec(src.bytes()), &Limits::default()).unwrap();
-        let pem = pida_fs::read_to_string(testdata("keystores/test-rsa2048.crt.pem")).unwrap();
-        let meta = SignedMeta {
-            prepared: PreparedMeta {
-                build: BuildMeta {
-                    field_name: "x".into(),
-                    field_id: (99_999, 0),
-                    widget_id: (99_999, 0),
-                    sig_dict_id: sig,
-                    new_page_id: None,
-                    page_index: Some(0),
-                    new_field: true,
-                    notices: Vec::new(),
-                },
-                cms_profile: CmsProfile::PdfasCompat,
-                include_intermediates: false,
-                expected_signer: None,
-                page_count_before: src.page_count(),
+        let meta = PreparedMeta {
+            build: BuildMeta {
+                field_name: "x".into(),
+                field_id: (99_999, 0),
+                widget_id: (99_999, 0),
+                sig_dict_id: sig,
+                new_page_id: None,
+                page_index: Some(0),
+                new_field: true,
+                notices: Vec::new(),
             },
-            byte_range: inc.byte_range,
-            contents_range: (inc.contents_range.start, inc.contents_range.end),
-            signer: Certificate::from_pem(&pem).unwrap(),
+            cms_profile: CmsProfile::PdfasCompat,
+            include_intermediates: false,
+            expected_signer: None,
+            page_count_before: src.page_count(),
         };
         allowed_changes(src, &new, &meta)
     }

@@ -1272,6 +1272,9 @@ impl SourcePdf {
         let arr = self.trailer.get(b"ID").ok()?.as_array().ok()?;
         match arr.as_slice() {
             [Object::String(a, _), Object::String(b, _), ..] => Some([a.clone(), b.clone()]),
+            // einteilige /ID (fehlerhaft): der Teil gilt für beide – ID[0] muss bleiben, sie geht in die Schlüssel
+            // verschlüsselter Dokumente ein
+            [Object::String(a, _)] => Some([a.clone(), a.clone()]),
             _ => None,
         }
     }

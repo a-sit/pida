@@ -122,7 +122,7 @@ fn inherited_page_attributes_like_pdfbox() {
     assert_eq!(pg[0].media_box, Rect::new(0.0, 0.0, 200.0, 300.0));
     assert_eq!(pg[0].crop_box, Rect::new(10.0, 10.0, 200.0, 300.0));
     assert_eq!(pg[0].rotation, Rotation::R90);
-    // Seite 6: Rotate 45 → 0 (wie PDFBox), UserUnit
+    // Seite 6: Rotate 45 → 0 (PDFBox und PDFium), UserUnit
     assert_eq!(pg[1].rotation, Rotation::R0);
     assert_eq!(pg[1].user_unit, 2.5);
     assert_eq!(pg[1].media_box, Rect::new(0.0, 0.0, 500.0, 700.0));
@@ -133,6 +133,19 @@ fn inherited_page_attributes_like_pdfbox() {
     // Seite 8: CropBox normalisiert, Rotate als Real
     assert_eq!(pg[3].crop_box, Rect::new(100.0, 200.0, 300.0, 400.0));
     assert_eq!(pg[3].rotation, Rotation::R180);
+
+    // Krumme Drehung und leere Boxen wie PDFium (das die Seite anzeigt)
+    let mut p = Pdf::new("1.4");
+    p.obj(1, "<< /Type /Catalog /Pages 2 0 R >>")
+        .obj(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 500 700] >>")
+        .obj(3, "<< /Type /Page /Parent 2 0 R /Rotate 135 /CropBox [0 0 0 0] >>")
+        .obj(4, "<< /Type /Page /Parent 2 0 R /Rotate -135 /MediaBox [5 5 5 5] >>")
+        .table("/Size 5 /Root 1 0 R", 0);
+    let s = open(p.bytes());
+    assert_eq!(s.pages()[0].rotation, Rotation::R90);
+    assert_eq!(s.pages()[0].crop_box, Rect::new(0.0, 0.0, 500.0, 700.0));
+    assert_eq!(s.pages()[1].rotation, Rotation::R270);
+    assert_eq!(s.pages()[1].media_box, Rect::new(0.0, 0.0, 612.0, 792.0));
 
     // Ohne MediaBox: US-Letter (PDFBox `PDRectangle.LETTER`)
     let mut p = Pdf::new("1.4");

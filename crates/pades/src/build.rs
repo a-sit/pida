@@ -631,7 +631,8 @@ fn update_acroform(
 
     if let Some(w) = new_widget {
         match acro.get(b"Fields").ok().cloned() {
-            Some(Object::Reference(fid)) => {
+            // Verweis ins Leere (kein Array): wie ein fehlendes /Fields, siehe unten
+            Some(Object::Reference(fid)) if matches!(ed.current(fid), Ok(Object::Array(_))) => {
                 let mut a = ed.array(fid)?;
                 a.push(Object::Reference(w));
                 ed.put(fid, Object::Array(a));
@@ -656,8 +657,8 @@ fn update_acroform(
         }
     };
     match acro.get(b"DR").ok().cloned() {
-        Some(Object::Reference(drid)) => match ed.current(drid)? {
-            Object::Dictionary(mut dr) => {
+        Some(Object::Reference(drid)) => match ed.current(drid) {
+            Ok(Object::Dictionary(mut dr)) => {
                 fix_dr(ed, &mut dr, inner, fixup)?;
                 ed.put(drid, Object::Dictionary(dr));
             }
