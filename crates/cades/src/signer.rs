@@ -164,7 +164,7 @@ impl RawSigner for LocalSigner {
             }
             KeyMaterial::P521(key) => {
                 let sig: p521::ecdsa::Signature = key
-                    .sign_prehash(&pad_prehash(&digest.value, 66))
+                    .sign_prehash(&pad_prehash(&digest.value, P521_PREHASH_LEN))
                     .map_err(|_| key_err("ECDSA-Signatur fehlgeschlagen"))?;
                 Ok(RawSignature { alg: SignatureAlg::Ecdsa(digest.alg), value: sig.to_der().as_bytes().to_vec() })
             }
@@ -237,7 +237,8 @@ pub(crate) fn verify_with_cert(cert: &Certificate, alg: SignatureAlg, digest: &[
                         .map_err(|_| CmsError::Certificate("öffentlicher P-521-Schlüssel unlesbar".into()))?;
                     let rs = ecdsa_der_to_fixed(sig, 66)?;
                     let s = p521::ecdsa::Signature::from_slice(&rs).map_err(|_| CmsError::InvalidSignature)?;
-                    vk.verify_prehash(&pad_prehash(digest, 66), &s).map_err(|_| CmsError::InvalidSignature)
+                    vk.verify_prehash(&pad_prehash(digest, P521_PREHASH_LEN), &s)
+                        .map_err(|_| CmsError::InvalidSignature)
                 }
                 other => Err(CmsError::UnsupportedAlgorithm(format!(
                     "ECDSA auf {} nicht unterstützt",
@@ -335,6 +336,13 @@ fn pkcs1v15_padding(d: DigestAlg) -> Pkcs1v15Sign {
 }
 
 /// Hash links mit Nullen auf `field_len` auffüllen (bits2int für kurze Hashes).
+///
+/// Für P-521 nur auf 65 Bytes (520 Bit): Das erhält den Zahlenwert jedes Hashs bis SHA-512.
+/// Bei 66 Bytes (528 Bit) kürzt bits2int seit `p521` 0.14.1 auf die linken 521 Bit, die
+/// Signatur passt dann nicht mehr zum Hash; 0.14.0 war auf diesem Weg zudem für
+/// Schlüsselrückgewinnung anfällig (RUSTSEC-2026-0662).
+const P521_PREHASH_LEN: usize = 65;
+
 fn pad_prehash(digest: &[u8], field_len: usize) -> Vec<u8> {
     if digest.len() >= field_len {
         return digest.to_vec();
