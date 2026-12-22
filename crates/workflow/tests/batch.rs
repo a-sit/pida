@@ -1062,6 +1062,19 @@ fn session_error_pauses_and_retry_opens_a_new_session() {
     assert_eq!(opens(&d.effects), 2);
     assert!(matches!(status(&d.state, 2), BatchItemStatus::Signed { .. }));
 
+    // „Überspringen“, während die neue Sitzung aufgeht: Sie ist danach offen, keine weitere Anmeldung
+    let mut d =
+        Driver::new(started(overview(&[1, 2, 3]), BackendId::AtrustNative, &[1, 2, 3], ExistingPolicy::KeepBoth));
+    d.until(2, BatchPhase::Confirming);
+    d.send(Event::BackendFailed(BackendError::UnknownPage { diagnostic: "x".into() }));
+    d.send(Event::Retry);
+    d.send(Event::BatchSkip);
+    d.send(Event::PhaseCompleted(SigningPhase::OpeningSession));
+    assert_eq!(status(&d.state, 2), BatchItemStatus::Skipped { existing: false });
+    d.finish();
+    assert_eq!(opens(&d.effects), 2, "nur die eine neue Sitzung");
+    assert!(matches!(status(&d.state, 3), BatchItemStatus::Signed { .. }));
+
     // Sitzungsfehler vor dem ersten Dokument: Pause ohne Dokument, Überspringen nicht möglich
     let mut d = Driver::new(started(overview(&[1, 2]), BackendId::Keystore, &[1, 2], ExistingPolicy::KeepBoth));
     d.send(Event::BackendFailed(BackendError::Keystore("x".into())));
