@@ -14,6 +14,7 @@
 //! DataURL (`https://<host>/api/sl/data/<id>`) erreichen können. Gespeichert wird nichts; SL-Inhalte liegen nur bis zur
 //! Weitergabe im Speicher und werden nicht protokolliert.
 
+mod budget;
 mod form;
 mod mock;
 mod relay;
@@ -33,14 +34,16 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use crate::relay::{Command, Relay, RelayError, Reply};
+use tokio::sync::Semaphore;
+
+use crate::budget::{Budget, Permit};
+use crate::relay::{Answer, Command, Relay, RelayError, Reply};
 
 /// Produktiv-Endpunkt von A-Trust (SL-HTTPS-Binding).
 const ATRUST_ENDPOINT: &str = "https://service.a-trust.at/mobile/https-security-layer-request/default.aspx";
-/// Höchstgröße der SL-Antwort von A-Trust an die DataURL.
-const MAX_DATA_URL_BODY: usize = 4 << 20;
+/// Höchstgröße der SL-Antwort von A-Trust an die DataURL (Zertifikat bzw. CMS ohne Dokument: einige 10 KB).
+const MAX_DATA_URL_BODY: usize = 1 << 20;
 /// Höchstgröße eines Befehls der Seite (Dokument als Base64): A-Trust nimmt höchstens 20 MB an (der Kern lehnt
 /// größere PDFs schon beim Laden ab, `MAX_DOCUMENT_BYTES`), Base64 macht daraus knapp 27 MB.
 const MAX_COMMAND_BODY: usize = 28 << 20;
@@ -51,18 +54,18 @@ const BODY_TIMEOUT: Duration = Duration::from_secs(120);
 /// Pause nach einem Fehler beim Annehmen einer Verbindung (z. B. keine freien Dateideskriptoren).
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 
-/// Speicher für Rümpfe (Befehle mit Dokument, SL-Antworten) aller Anfragen zusammen; `MemoryMax` im Dienst liegt darüber.
-const BODY_BUDGET: usize = 512 << 20;
-/// Einheit, in der [`BODY_BUDGET`] vergeben wird.
-const BUDGET_UNIT: usize = 64 << 10;
-/// So lange wartet eine Anfrage auf freien Platz im [`BODY_BUDGET`], dann `503`.
-const BUDGET_WAIT: Duration = Duration::from_secs(20);
+/// Speicher für Befehle (mit Dokument): insgesamt und je Client. `MemoryMax` im Dienst liegt über der Summe.
+const COMMAND_BUDGET: (usize, usize) = (384 << 20, 192 << 20);
+/// Speicher für SL-Antworten: insgesamt und je Client. Getrennt, damit Uploads laufende Signaturen nicht aufhalten.
+const ANSWER_BUDGET: (usize, usize) = (128 << 20, 32 << 20);
 /// Höchstzahl gleichzeitiger Verbindungen (je Sitzung wartet eine von A-Trust und eine der Seite).
 const MAX_CONNECTIONS: usize = 4096;
 
 struct App {
-    /// freier Platz in [`BUDGET_UNIT`]
-    budget: Arc<Semaphore>,
+    /// Speicher für Befehle
+    budget: Budget,
+    /// Speicher für SL-Antworten
+    answers: Budget,
     /// Proxys auf anderen Rechnern, deren `X-Forwarded-For` gilt
     trusted_proxies: Vec<IpAddr>,
     /// Hinweis auf einen nicht eingetragenen Proxy schon protokolliert
@@ -80,7 +83,8 @@ struct App {
 impl App {
     fn new(dir: PathBuf, trusted_proxies: Vec<IpAddr>, sl_endpoint: String, mock: Option<mock::MockAtrust>) -> App {
         App {
-            budget: Arc::new(Semaphore::new(BODY_BUDGET / BUDGET_UNIT)),
+            budget: Budget::new(COMMAND_BUDGET.0, COMMAND_BUDGET.1),
+            answers: Budget::new(ANSWER_BUDGET.0, ANSWER_BUDGET.1),
             trusted_proxies,
             proxy_hint: std::sync::Once::new(),
             files: Mutex::default(),
@@ -125,30 +129,23 @@ async fn read_body(req: Request<Incoming>, limit: usize) -> Result<(String, Vec<
     }
 }
 
-fn units(bytes: usize) -> u32 {
-    u32::try_from(bytes.div_ceil(BUDGET_UNIT).max(1)).unwrap_or(u32::MAX)
-}
-
-/// Wie [`read_body`], aber erst mit freiem Platz im gemeinsamen Speicher (`Content-Length`, sonst `limit`).
+/// Wie [`read_body`], aber erst mit freiem Platz im Speicher des Clients und aller (`Content-Length`, sonst `limit`).
 async fn read_counted(
-    budget: &Arc<Semaphore>,
+    budget: &Budget,
+    client: IpAddr,
     req: Request<Incoming>,
     limit: usize,
-) -> Result<(String, Vec<u8>, OwnedSemaphorePermit), StatusCode> {
+) -> Result<(String, Vec<u8>, Permit), StatusCode> {
     let declared = req.headers().get(CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
     if declared.is_some_and(|n: usize| n > limit) {
         return Err(StatusCode::PAYLOAD_TOO_LARGE);
     }
-    let wanted = units(declared.unwrap_or(limit));
-    let Ok(Ok(mut permit)) = tokio::time::timeout(BUDGET_WAIT, Arc::clone(budget).acquire_many_owned(wanted)).await
-    else {
+    let Some(mut permit) = budget.acquire(client, declared.unwrap_or(limit)).await else {
         tracing::warn!("Speicher für Anfragen ausgeschöpft");
         return Err(StatusCode::SERVICE_UNAVAILABLE);
     };
     let (content_type, body) = read_body(req, limit).await?;
-    // ohne Längenangabe war der Höchstwert belegt: Rest zurückgeben
-    let used = units(body.len()).min(wanted);
-    drop(permit.split((wanted - used) as usize));
+    permit.shrink(body.len());
     Ok((content_type, body, permit))
 }
 
@@ -342,7 +339,9 @@ async fn handle(app: Arc<App>, peer: IpAddr, req: Request<Incoming>) -> Result<R
             serde_json::json!({ "sl_endpoint": app.sl_endpoint }).to_string(),
         )),
         (&Method::POST, ["api", "sl", "sessions"]) => {
-            let forwarded = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok());
+            // der Proxy hängt an: maßgeblich ist die letzte Zeile (unlesbar = kein brauchbarer Eintrag)
+            let forwarded =
+                req.headers().get_all("x-forwarded-for").iter().next_back().map(|v| v.to_str().unwrap_or_default());
             let client = client_ip(peer, forwarded, &app.trusted_proxies);
             if forwarded.is_some() && client == peer.to_canonical() && !peer.is_loopback() {
                 app.proxy_hint.call_once(|| {
@@ -364,19 +363,28 @@ async fn handle(app: Arc<App>, peer: IpAddr, req: Request<Incoming>) -> Result<R
         (&Method::POST, ["api", "sl", "data", id]) => {
             let id = (*id).to_owned();
             // unbekannte Sitzung: gleich die Abschlussseite, ohne den Rumpf anzunehmen
-            let read = if app.relay.exists(&id) {
-                read_counted(&app.budget, req, MAX_DATA_URL_BODY).await.map(Some)
-            } else {
-                Ok(None)
+            let (receiving, client) = match app.relay.begin_answer(&id) {
+                Ok(r) => r,
+                Err(RelayError::NotFound) => return Ok(api_response(no_store(final_page(false)))),
+                Err(e) => return Ok(api_response(relay_status(e))),
             };
-            match read {
+            match read_counted(&app.answers, client, req, MAX_DATA_URL_BODY).await {
                 Err(code) => status(code),
-                Ok(None) => no_store(final_page(false)),
-                Ok(Some((ct, body, _permit))) => {
-                    let fields = form::fields(&ct, &body);
-                    match form::field(&fields, "XMLResponse") {
+                Ok((ct, body, mut permit)) => {
+                    let xml = form::single_field(&ct, &body, "XMLResponse");
+                    // gehalten wird nur die Antwort selbst, nicht der Rumpf
+                    drop(body);
+                    drop(receiving);
+                    match xml {
                         None => status(StatusCode::BAD_REQUEST),
-                        Some(xml) => match app.relay.deliver(&id, xml.to_vec()).await {
+                        Some(xml) => match app
+                            .relay
+                            .deliver(&id, {
+                                permit.shrink(xml.len());
+                                Answer::new(xml, permit)
+                            })
+                            .await
+                        {
                             Reply::Command(cmd) => {
                                 no_store(respond(StatusCode::OK, "text/xml; charset=UTF-8", Bytes::from_owner(cmd)))
                             }
@@ -390,7 +398,7 @@ async fn handle(app: Arc<App>, peer: IpAddr, req: Request<Incoming>) -> Result<R
         (&Method::GET, ["api", "sl", "sessions", id, "response"]) => {
             let token = bearer(&req);
             match app.relay.take_response(id, &token).await {
-                Ok(Some(xml)) => no_store(respond(StatusCode::OK, "text/xml; charset=UTF-8", xml)),
+                Ok(Some(xml)) => no_store(respond(StatusCode::OK, "text/xml; charset=UTF-8", Bytes::from_owner(xml))),
                 Ok(None) => no_store(status(StatusCode::NO_CONTENT)),
                 Err(e) => relay_status(e),
             }
@@ -399,11 +407,11 @@ async fn handle(app: Arc<App>, peer: IpAddr, req: Request<Incoming>) -> Result<R
             let id = (*id).to_owned();
             let token = bearer(&req);
             // erst prüfen, dann lesen: ohne gültige Sitzung und wartendes A-Trust nimmt der Server keine 28 MB an
-            let _upload = match app.relay.begin_command(&id, &token) {
+            let (_upload, client) = match app.relay.begin_command(&id, &token) {
                 Ok(upload) => upload,
                 Err(e) => return Ok(api_response(relay_status(e))),
             };
-            match read_counted(&app.budget, req, MAX_COMMAND_BODY).await {
+            match read_counted(&app.budget, client, req, MAX_COMMAND_BODY).await {
                 Err(code) => status(code),
                 Ok((_, body, permit)) => match String::from_utf8(body) {
                     Err(_) => status(StatusCode::BAD_REQUEST),
@@ -537,11 +545,13 @@ async fn main() {
     };
     let app = Arc::new(App::new(args.dir, args.trusted_proxies, sl_endpoint, mock));
     let connections = Arc::new(Semaphore::new(MAX_CONNECTIONS));
-    let sweeper = app.relay.clone();
+    let sweeper = Arc::clone(&app);
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(60)).await;
-            sweeper.sweep();
+            sweeper.relay.sweep();
+            sweeper.budget.sweep();
+            sweeper.answers.sweep();
         }
     });
     let listener = tokio::net::TcpListener::bind(args.bind).await.unwrap_or_else(|e| {

@@ -19,7 +19,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use rand_core::{OsRng, RngCore};
-use tokio::sync::{Notify, OwnedSemaphorePermit, oneshot};
+use tokio::sync::{Notify, oneshot};
+
+use crate::budget::Permit;
 
 /// Höchstzahl gleichzeitig offener Sitzungen.
 pub const MAX_SESSIONS: usize = 2000;
@@ -41,11 +43,11 @@ pub const POLL_WAIT: Duration = Duration::from_secs(25);
 #[derive(Debug)]
 pub struct Command {
     xml: String,
-    _permit: Option<OwnedSemaphorePermit>,
+    _permit: Option<Permit>,
 }
 
 impl Command {
-    pub fn new(xml: String, permit: OwnedSemaphorePermit) -> Command {
+    pub fn new(xml: String, permit: Permit) -> Command {
         Command { xml, _permit: Some(permit) }
     }
 }
@@ -66,6 +68,35 @@ impl PartialEq for Command {
 impl From<String> for Command {
     fn from(xml: String) -> Command {
         Command { xml, _permit: None }
+    }
+}
+
+/// SL-Antwort von A-Trust samt belegtem Speicherplatz; alle Abrufe teilen sich denselben Speicher.
+#[derive(Debug, Clone)]
+pub struct Answer(Arc<(Vec<u8>, Option<Permit>)>);
+
+impl Answer {
+    pub fn new(xml: Vec<u8>, permit: Permit) -> Answer {
+        Answer(Arc::new((xml, Some(permit))))
+    }
+}
+
+impl AsRef<[u8]> for Answer {
+    fn as_ref(&self) -> &[u8] {
+        &self.0.0
+    }
+}
+
+impl PartialEq for Answer {
+    fn eq(&self, other: &Answer) -> bool {
+        self.0.0 == other.0.0
+    }
+}
+
+#[cfg(test)]
+impl From<&[u8]> for Answer {
+    fn from(xml: &[u8]) -> Answer {
+        Answer(Arc::new((xml.to_vec(), None)))
     }
 }
 
@@ -135,11 +166,13 @@ pub fn is_sl_command(xml: &str) -> bool {
 struct State {
     /// SL-Antwort von A-Trust; bleibt bis zum nächsten Befehl liegen, damit die Seite sie nach einem Netzausfall
     /// noch einmal abholen kann
-    response: Option<Vec<u8>>,
+    response: Option<Answer>,
     /// gehaltene DataURL-Anfrage von A-Trust
     held: Option<oneshot::Sender<Reply>>,
     /// die Seite lädt gerade einen Befehl hoch (höchstens einer je Sitzung)
     uploading: bool,
+    /// A-Trust schickt gerade eine Antwort (höchstens eine je Sitzung)
+    receiving: bool,
 }
 
 struct Session {
@@ -156,6 +189,15 @@ pub struct Upload(Arc<Session>);
 impl Drop for Upload {
     fn drop(&mut self) {
         lock(&self.0.state).uploading = false;
+    }
+}
+
+/// Platz für den Empfang einer SL-Antwort ([`Relay::begin_answer`]); beim Verwerfen wieder frei.
+pub struct Receiving(Arc<Session>);
+
+impl Drop for Receiving {
+    fn drop(&mut self) {
+        lock(&self.0.state).receiving = false;
     }
 }
 
@@ -244,14 +286,20 @@ impl Relay {
         self.session(id).filter(|s| same(&s.token, token)).ok_or(RelayError::NotFound)
     }
 
-    /// Gibt es die Sitzung (noch)? Für die DataURL, bevor der Server den Rumpf der Anfrage liest.
-    pub fn exists(&self, id: &str) -> bool {
-        self.session(id).is_some()
+    /// SL-Antwort von A-Trust annehmen, **bevor** der Server den Rumpf liest: nur für eine offene Sitzung und nur ein
+    /// Empfang je Sitzung. Liefert dazu den Client der Sitzung (Speichergrenze).
+    pub fn begin_answer(&self, id: &str) -> Result<(Receiving, IpAddr), RelayError> {
+        let session = self.session(id).ok_or(RelayError::NotFound)?;
+        if std::mem::replace(&mut lock(&session.state).receiving, true) {
+            return Err(RelayError::NotWaiting);
+        }
+        let client = session.client;
+        Ok((Receiving(session), client))
     }
 
     /// Befehl der Seite annehmen, **bevor** der Server den Rumpf (bis 28 MB) liest: nur mit gültigem Token, nur
     /// wenn A-Trust gerade auf einen Befehl wartet, und nur ein Upload je Sitzung.
-    pub fn begin_command(&self, id: &str, token: &str) -> Result<Upload, RelayError> {
+    pub fn begin_command(&self, id: &str, token: &str) -> Result<(Upload, IpAddr), RelayError> {
         let session = self.authorized(id, token)?;
         {
             let mut state = lock(&session.state);
@@ -260,11 +308,12 @@ impl Relay {
             }
             state.uploading = true;
         }
-        Ok(Upload(session))
+        let client = session.client;
+        Ok((Upload(session), client))
     }
 
     /// DataURL: SL-Antwort von A-Trust ablegen und auf den nächsten Befehl der Seite warten.
-    pub async fn deliver(&self, id: &str, response: Vec<u8>) -> Reply {
+    pub async fn deliver(&self, id: &str, response: Answer) -> Reply {
         let Some(session) = self.session(id) else {
             tracing::info!("DataURL für unbekannte Sitzung");
             return Reply::Abort;
@@ -292,7 +341,7 @@ impl Relay {
 
     /// Seite: SL-Antwort abholen (Long-Poll); `None` = noch keine. Bis zum nächsten Befehl liefert jeder Aufruf
     /// dieselbe Antwort.
-    pub async fn take_response(&self, id: &str, token: &str) -> Result<Option<Vec<u8>>, RelayError> {
+    pub async fn take_response(&self, id: &str, token: &str) -> Result<Option<Answer>, RelayError> {
         let session = self.authorized(id, token)?;
         let deadline = tokio::time::Instant::now() + POLL_WAIT;
         loop {
@@ -409,17 +458,22 @@ mod tests {
         assert_eq!(id.len(), 32);
         assert_eq!(token.len(), 64);
         assert_eq!(relay.take_response(&id, "falsch").await, Err(RelayError::NotFound));
-        assert!(relay.exists(&id) && !relay.exists("unbekannt"));
+        assert_eq!(relay.begin_answer("unbekannt").err(), Some(RelayError::NotFound));
+        let receiving = relay.begin_answer(&id).unwrap();
+        assert_eq!(receiving.1, CLIENT);
+        assert_eq!(relay.begin_answer(&id).err(), Some(RelayError::NotWaiting), "nur ein Empfang je Sitzung");
+        drop(receiving);
+        assert!(relay.begin_answer(&id).is_ok());
         assert_eq!(relay.begin_command(&id, "falsch").err(), Some(RelayError::NotFound));
         assert_eq!(relay.begin_command(&id, &token).err(), Some(RelayError::NotWaiting), "A-Trust wartet noch nicht");
 
         // A-Trust liefert die erste Antwort und wartet
         let r1 = relay.clone();
         let id1 = id.clone();
-        let atrust = tokio::spawn(async move { r1.deliver(&id1, b"<InfoboxReadResponse/>".to_vec()).await });
-        assert_eq!(relay.take_response(&id, &token).await.unwrap().unwrap(), b"<InfoboxReadResponse/>");
+        let atrust = tokio::spawn(async move { r1.deliver(&id1, (&b"<InfoboxReadResponse/>"[..]).into()).await });
+        assert_eq!(relay.take_response(&id, &token).await.unwrap().unwrap().as_ref(), b"<InfoboxReadResponse/>");
         // Netzausfall der Seite: dieselbe Antwort noch einmal
-        assert_eq!(relay.take_response(&id, &token).await.unwrap().unwrap(), b"<InfoboxReadResponse/>");
+        assert_eq!(relay.take_response(&id, &token).await.unwrap().unwrap().as_ref(), b"<InfoboxReadResponse/>");
         let upload = relay.begin_command(&id, &token).unwrap();
         assert_eq!(relay.begin_command(&id, &token).err(), Some(RelayError::NotWaiting), "nur ein Upload je Sitzung");
         drop(upload);
@@ -430,7 +484,8 @@ mod tests {
         // zweite Antwort, dann Ende
         let r2 = relay.clone();
         let id2 = id.clone();
-        let atrust = tokio::spawn(async move { r2.deliver(&id2, b"<CreateCMSSignatureResponse/>".to_vec()).await });
+        let atrust =
+            tokio::spawn(async move { r2.deliver(&id2, (&b"<CreateCMSSignatureResponse/>"[..]).into()).await });
         assert!(relay.take_response(&id, &token).await.unwrap().is_some());
         relay.finish(&id, &token, true).unwrap();
         assert_eq!(atrust.await.unwrap(), Reply::Finish);
@@ -466,7 +521,7 @@ mod tests {
         let (id, token) = relay.create(CLIENT).unwrap();
         assert_eq!(relay.command(&id, &token, "x".to_owned().into()), Err(RelayError::Invalid));
         assert_eq!(relay.command(&id, &token, cms().into()), Err(RelayError::NotWaiting));
-        assert_eq!(relay.deliver("unbekannt", b"x".to_vec()).await, Reply::Abort);
+        assert_eq!(relay.deliver("unbekannt", (&b"x"[..]).into()).await, Reply::Abort);
     }
 
     #[tokio::test]
@@ -475,7 +530,7 @@ mod tests {
         let (id, token) = relay.create(CLIENT).unwrap();
         let r = relay.clone();
         let i = id.clone();
-        let atrust = tokio::spawn(async move { r.deliver(&i, b"x".to_vec()).await });
+        let atrust = tokio::spawn(async move { r.deliver(&i, (&b"x"[..]).into()).await });
         assert!(relay.take_response(&id, &token).await.unwrap().is_some());
         relay.finish(&id, &token, false).unwrap();
         assert_eq!(atrust.await.unwrap(), Reply::Abort);
