@@ -6,14 +6,15 @@
  *   const { documents, completed } = await sign(files, { locale: 'de' });   // in einem Klick-Handler aufrufen
  *
  * Ablauf: `sign` öffnet PIDA Web in einem eigenen Fenster (Adresszeile zeigt PIDA), übergibt die PDFs über einen
- * Nachrichtenkanal und bekommt die signierten PDFs auf demselben Weg zurück. Die Dokumente verlassen den Browser
- * dabei nicht – kein Upload, kein Download-Link.
+ * Nachrichtenkanal und bekommt die signierten PDFs auf demselben Weg zurück. Diese Übergabe
+ * läuft nur im Browser. Beim Signieren mit ID Austria überträgt PIDA das Dokument verschlüsselt über seinen Server an
+ * A-Trust; der Server speichert es nicht.
  *
  * Nachrichten (alle mit `pida: 1`):
  *   PIDA → Seite  (window)  { type: 'ready', version }
  *   Seite → PIDA  (window)  { type: 'open', files: [{ name, bytes }] }  + MessagePort
  *   PIDA → Seite  (Port)    { type: 'document', index, name, status, bytes? }   status: signed | failed | cancelled
- *   PIDA → Seite  (Port)    { type: 'done' }
+ *   PIDA → Seite  (Port)    { type: 'done', keepOpen }   keepOpen: Fenster enthält noch eigene Dokumente
  */
 
 /** Adresse von PIDA Web: dort, wo dieses Modul liegt. */
@@ -52,7 +53,7 @@ function centered(width, height) {
  *
  * @param {File | Blob | ArrayBuffer | Uint8Array | { name: string, data: ArrayBuffer | Uint8Array } | Array<any>} input
  * @param {PidaOptions} [options]
- * @returns {Promise<PidaResult>} `completed` ist `false`, wenn das Fenster vorher geschlossen wurde
+ * @returns {Promise<PidaResult>} `completed` ist `false`, wenn das Fenster vorher geschlossen oder neu geladen wurde
  */
 export function sign(input, options = {}) {
   const inputs = Array.isArray(input) ? input : [input];
@@ -69,14 +70,14 @@ export function sign(input, options = {}) {
     let documents = [];
     let port = null;
     let settled = false;
-    const finish = (completed, error) => {
+    const finish = (completed, error, keepOpen = false) => {
       if (settled) return;
       settled = true;
       window.removeEventListener('message', onReady);
       clearInterval(watch);
       options.signal?.removeEventListener('abort', onAbort);
       port?.close();
-      if ((completed && !options.keepOpen) || error) win.close();
+      if ((completed && !options.keepOpen && !keepOpen) || error) win.close();
       if (error) reject(error);
       else resolve({ documents, completed });
     };
@@ -90,7 +91,9 @@ export function sign(input, options = {}) {
     entries.catch((e) => finish(false, e));
 
     const onReady = async (e) => {
-      if (e.source !== win || e.origin !== target.origin || e.data?.pida !== 1 || e.data.type !== 'ready' || port) return;
+      if (e.source !== win || e.origin !== target.origin || e.data?.pida !== 1 || e.data.type !== 'ready') return;
+      // neu geladen: Die Übergabe ist weg. Was schon zurückkam, bleibt gültig (wie beim Schließen des Fensters)
+      if (port) return finish(false);
       const channel = new MessageChannel();
       port = channel.port1;
       let files;
@@ -106,7 +109,8 @@ export function sign(input, options = {}) {
           documents[data.index] = { name: data.name, status: data.status, file };
           options.onDocument?.(documents[data.index], data.index);
         } else if (data?.type === 'done') {
-          finish(true);
+          // PIDA enthält auch eigene Dokumente des Benutzers: Fenster offen lassen
+          finish(true, undefined, data.keepOpen === true);
         }
       };
       win.postMessage({ pida: 1, type: 'open', files }, target.origin, [channel.port2, ...files.map((f) => f.bytes)]);
