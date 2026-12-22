@@ -32,6 +32,7 @@ ng-config-error-secret = Error accessing the keychain: { $detail }
     .text = The system keychain cannot be accessed.
 ng-config-file-missing = The configuration file “{ $path }” was not found.
 ng-config-reset-done = The previous settings were moved to “{ $path }”.
+ng-config-reset-failed = The settings could not be reset. Check whether the settings folder is writable.
 ng-secrets-not-persistent = No keychain available: passwords are only kept until PIDA exits.
 
 ## Configuration: reading PDF-Over.config (`pida_config::LegacyWarning::code`)

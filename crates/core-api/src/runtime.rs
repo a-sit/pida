@@ -2118,7 +2118,11 @@ impl CoreTask {
                 Err(e) => return Event::SigningFailed(pades_error(&e)),
             };
             if let Some(job) = &persist {
-                job.save(&data, prepared.as_ref(), &position);
+                // unter der Sperre: Ein Abbruch erhöht zuerst die Epoche und löscht danach – so bleibt nichts liegen
+                let slot = lock(&shared.sign);
+                if slot.epoch == epoch {
+                    job.save(&data, prepared.as_ref(), &position);
+                }
             }
             store_prepared(&shared, epoch, prepared, cms_profile)
         });
@@ -2443,7 +2447,10 @@ impl CoreTask {
                 p.insert("path".into(), backup.display().to_string());
                 self.notify("ng-config-reset-done", p);
             }
-            Err(e) => tracing::warn!(id = e.message_id(), "Zurücksetzen fehlgeschlagen"),
+            Err(e) => {
+                tracing::warn!(id = e.message_id(), "Zurücksetzen fehlgeschlagen");
+                self.notify("ng-config-reset-failed", BTreeMap::new());
+            }
         }
         let mut overlay = self.cfg.overlay.clone();
         overlay.config_file = None;

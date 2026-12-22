@@ -32,6 +32,7 @@ ng-config-error-secret = Fehler beim Zugriff auf den Schlüsselbund: { $detail }
     .text = Auf den Schlüsselbund des Systems kann nicht zugegriffen werden.
 ng-config-file-missing = Die Konfigurationsdatei „{ $path }“ wurde nicht gefunden.
 ng-config-reset-done = Die bisherigen Einstellungen wurden nach „{ $path }“ verschoben.
+ng-config-reset-failed = Die Einstellungen konnten nicht zurückgesetzt werden. Prüfen Sie, ob der Einstellungsordner beschreibbar ist.
 ng-secrets-not-persistent = Kein Schlüsselbund verfügbar: Passwörter werden nur bis zum Beenden von PIDA gespeichert.
 
 ## Konfiguration: Lesen von PDF-Over.config (`pida_config::LegacyWarning::code`)
