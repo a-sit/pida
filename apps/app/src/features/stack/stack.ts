@@ -16,14 +16,24 @@ export interface StackInfo {
 }
 
 /**
+ * Ein Dokument des Stapels ist offen (in Bearbeitung bzw. mit Analysewarnung) – auch wenn es das einzige ist: Der
+ * Umschalter bleibt offen, wenn Entfernen den Stapel auf ein Dokument verkleinert.
+ */
+export function stackDocOpen(view: ViewState): boolean {
+  const doc = view.document;
+  const batch = view.batch;
+  if (!doc || !batch || batch.open_item !== doc.doc.id) return false;
+  return doc.phase === 'editing' || doc.phase === 'warning';
+}
+
+/**
  * Stapel des offenen Dokuments – nur für ein aus der Übersicht geöffnetes Dokument (`batch.open_item`) in
  * Bearbeitung bzw. mit Analysewarnung und ab zwei Einträgen; sonst `null`.
  */
 export function stackInfo(view: ViewState): StackInfo | null {
   const doc = view.document;
   const batch = view.batch;
-  if (!doc || !batch || batch.open_item !== doc.doc.id || batch.items.length < 2) return null;
-  if (doc.phase !== 'editing' && doc.phase !== 'warning') return null;
+  if (!doc || !batch || !stackDocOpen(view) || batch.items.length < 2) return null;
   const index = batch.items.findIndex((i) => i.doc === doc.doc.id);
   if (index < 0) return null;
   const before = batch.items.slice(0, index).reverse().find(isOpenable);

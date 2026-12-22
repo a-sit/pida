@@ -152,6 +152,8 @@ fn discard(state: State) -> Transition {
 fn join(state: State, docs: Vec<InputDocument>, open_with: bool, ctx: &Context) -> Transition {
     let resumed = resume(state, ctx);
     let before = resumed.state.queue().map_or(0, Queue::len);
+    // ganz erledigter Stapel: die neuen Dokumente kommen nirgends dazu, sie beginnen neu (Nachtrag 39)
+    let fresh = resumed.state.queue().is_some_and(batch_run::completed);
     let mut t = if ctx.batch() {
         batch_run::join_parked(resumed.state, docs, ctx)
     } else {
@@ -160,7 +162,7 @@ fn join(state: State, docs: Vec<InputDocument>, open_with: bool, ctx: &Context) 
     t.effects.splice(0..0, resumed.effects);
     let added = t.state.queue().map_or(0, Queue::len).saturating_sub(before);
     let noticed = t.effects.iter().any(|e| matches!(e, Effect::NotifyWith(code, _) if code == MSG_BATCH_ADDED));
-    if open_with && added > 0 && !noticed {
+    if open_with && added > 0 && !noticed && !fresh {
         let params = std::iter::once(("count".to_owned(), added.to_string())).collect();
         t.effects.push(Effect::NotifyWith(MSG_PARKED_FILES_ADDED.to_owned(), params));
     }

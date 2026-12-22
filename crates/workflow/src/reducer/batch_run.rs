@@ -473,6 +473,45 @@ pub(super) fn settings_changed(state: &mut State, ctx: &Context) -> Vec<Effect> 
     effects
 }
 
+/// Eintrag erledigt (signiert oder abgelehnt): im Stapel ist damit nichts mehr zu tun.
+fn settled(queue: &Queue, doc: DocId) -> bool {
+    queue
+        .batch
+        .as_ref()
+        .and_then(|b| b.item(doc))
+        .is_some_and(|i| matches!(i.status, BatchItemStatus::Signed { .. } | BatchItemStatus::Rejected { .. }))
+}
+
+/// Stapel ganz erledigt: jeder Eintrag signiert oder abgelehnt, mindestens einer signiert, kein Schreiben offen.
+pub(super) fn completed(queue: &Queue) -> bool {
+    queue.batch.as_ref().is_some_and(|b| {
+        b.writing.is_none()
+            && b.items.iter().all(|i| settled(queue, i.doc))
+            && b.items.iter().any(|i| matches!(i.status, BatchItemStatus::Signed { .. }))
+    })
+}
+
+/// Neue Dokumente nach einem Lauf bzw. in einen ganz erledigten Stapel (ADR 0004 Nachtrag 39): Die erledigten
+/// Einträge und die Zusammenfassung gehören zum alten Stapel und verschwinden; Offenes (fehlgeschlagen,
+/// übersprungen, abgebrochen, nicht begonnen) bleibt. Bleibt nichts, entfällt der Stapel. Vor dem ersten Lauf bleibt
+/// ein noch offener Stapel unverändert.
+fn retire_settled(queue: &mut Queue) -> Vec<Effect> {
+    let done = completed(queue);
+    let Some(batch) = queue.batch.as_ref().filter(|b| done || b.last_run.is_some()) else { return Vec::new() };
+    let old: Vec<DocId> = batch.items.iter().map(|i| i.doc).filter(|d| settled(queue, *d)).collect();
+    for doc in &old {
+        queue.remove(*doc);
+    }
+    if let Some(batch) = &mut queue.batch {
+        batch.items.retain(|i| !old.contains(&i.doc));
+        batch.last_run = None;
+        if batch.items.is_empty() {
+            queue.batch = None;
+        }
+    }
+    old.into_iter().map(Effect::Discard).collect()
+}
+
 /// Dateien hinzugefügt (Stapelmodus): ab zwei Dokumenten die Übersicht; mit Stapel neue Einträge (nie in
 /// einen laufenden Lauf, A1); sonst wie ohne Stapel mit Hinweis `ng-batch-added`.
 pub(super) fn files_added(state: State, docs: Vec<InputDocument>, ctx: &Context) -> Transition {
@@ -509,12 +548,19 @@ pub(super) fn files_added(state: State, docs: Vec<InputDocument>, ctx: &Context)
             start_current(queue, ctx, effects)
         }
         State::BatchOverview { mut queue } => {
-            let added = queue.append(docs);
-            let mut effects = Vec::new();
-            ensure_items(&mut queue, &mut effects);
-            if added.is_empty() {
-                effects.clear();
+            let known = |d: &InputDocument| queue.pending.iter().any(|p| p.path == d.path && !settled(&queue, p.id));
+            if docs.iter().all(known) {
+                return Transition::stay(State::BatchOverview { queue });
             }
+            let mut effects = retire_settled(&mut queue);
+            if queue.batch.is_none() {
+                // Stapel ganz erledigt: neu beginnen wie in der Dokumentauswahl
+                let t = files_added(State::Idle { queue }, docs, ctx);
+                effects.extend(t.effects);
+                return Transition::with(t.state, effects);
+            }
+            queue.append(docs);
+            ensure_items(&mut queue, &mut effects);
             Transition::with(State::BatchOverview { queue }, effects)
         }
         mut s if s.queue().is_some_and(|q| q.batch.is_some()) => {

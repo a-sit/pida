@@ -201,7 +201,14 @@ fn client_ip(peer: IpAddr, forwarded_for: Option<&str>) -> IpAddr {
 
 async fn static_file(dir: &Path, uri_path: &str, if_none_match: Option<&str>, csp: &str) -> Resp {
     let rel = uri_path.trim_start_matches('/');
-    let rel = if rel.is_empty() { "index.html" } else { rel };
+    // Ordner (`/`, `/einfach-signieren/`): dessen Startseite
+    let index;
+    let rel = if rel.is_empty() || rel.ends_with('/') {
+        index = format!("{rel}index.html");
+        index.as_str()
+    } else {
+        rel
+    };
     // Dateien unter assets/ tragen einen Hash im Namen (Vite) und ändern sich nie; alles andere wird beim Server
     // nachgefragt und kommt bei unverändertem Stand ohne Inhalt zurück (WebAssembly-Kern, PDFium: mehrere MB).
     let cache = if rel.starts_with("assets/") { "public, max-age=31536000, immutable" } else { "no-cache" };
@@ -212,6 +219,15 @@ async fn static_file(dir: &Path, uri_path: &str, if_none_match: Option<&str>, cs
     let path = dir.join(rel);
     let etag = match tokio::fs::metadata(&path).await {
         Ok(meta) if meta.is_file() => etag_for(&meta),
+        // Ordner ohne Schrägstrich (`/einfach-signieren`): dorthin weiterleiten, sonst stimmen die Adressen
+        // der Dateien daneben nicht
+        Ok(meta) if meta.is_dir() && path.join("index.html").is_file() => {
+            let mut r = status(StatusCode::PERMANENT_REDIRECT);
+            if let Ok(v) = format!("{uri_path}/").parse() {
+                r.headers_mut().insert("Location", v);
+            }
+            return r;
+        }
         _ => return status(StatusCode::NOT_FOUND),
     };
     let unchanged = match (&etag, if_none_match) {
@@ -231,6 +247,10 @@ async fn static_file(dir: &Path, uri_path: &str, if_none_match: Option<&str>, cs
     r.headers_mut().insert(CACHE_CONTROL, cache.parse().expect("konstant"));
     if let Some(tag) = etag.and_then(|t| t.parse().ok()) {
         r.headers_mut().insert(ETAG, tag);
+    }
+    // `pida.js` binden fremde Seiten als Modul ein (Prototyp): dafür braucht der Browser die Freigabe
+    if uri_path == "/pida.js" {
+        r.headers_mut().insert("Access-Control-Allow-Origin", "*".parse().expect("konstant"));
     }
     page_headers(r, csp)
 }
@@ -464,6 +484,32 @@ mod tests {
         assert_eq!(client_ip(local, Some("unbekannt")), local);
         // direkte Verbindung: der Kopf kommt vom Client und wird nicht beachtet
         assert_eq!(client_ip(direct, Some("198.51.100.4")), direct);
+    }
+
+    #[tokio::test]
+    async fn folders_serve_their_index_and_pida_js_is_shared() {
+        let dir = std::env::temp_dir().join(format!("pida-web-static-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("einfach-signieren")).expect("Ordner");
+        std::fs::write(dir.join("index.html"), "start").expect("Datei");
+        std::fs::write(dir.join("pida.js"), "export {}").expect("Datei");
+        std::fs::write(dir.join("einfach-signieren/index.html"), "demo").expect("Datei");
+        let get = |path: &'static str| {
+            let dir = dir.clone();
+            async move { static_file(&dir, path, None, "default-src 'self'").await }
+        };
+        assert_eq!(get("/").await.status(), StatusCode::OK);
+        let demo = get("/einfach-signieren/").await;
+        assert_eq!(demo.status(), StatusCode::OK);
+        assert_eq!(demo.headers()["X-Frame-Options"], "DENY");
+        assert!(!demo.headers().contains_key("Access-Control-Allow-Origin"));
+        let redirect = get("/einfach-signieren").await;
+        assert_eq!(redirect.status(), StatusCode::PERMANENT_REDIRECT);
+        assert_eq!(redirect.headers()["Location"], "/einfach-signieren/");
+        // nur die Schnittstelle selbst dürfen fremde Seiten als Modul laden
+        assert_eq!(get("/pida.js").await.headers()["Access-Control-Allow-Origin"], "*");
+        assert_eq!(get("/fehlt/").await.status(), StatusCode::NOT_FOUND);
+        assert_eq!(get("/../etc/").await.status(), StatusCode::NOT_FOUND);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

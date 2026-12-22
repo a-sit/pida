@@ -607,6 +607,11 @@
 .sign-button .keys {
   margin-left: auto;
 }
+/* im Stapel: „Nur dieses signieren“ unter dem Hauptknopf „Alle n signieren“ */
+.sign-only {
+  width: 100%;
+  min-height: 40px;
+}
 .insp-back {
   justify-self: center;
 }
@@ -888,12 +893,18 @@
   .inspector-footer .insp-back {
     display: none;
   }
-  /* der Verweis „Alle n Dokumente im Stapel“ bleibt auch schmal sichtbar, als eigene Zeile unter „Signieren“: Der
+  /* der Verweis „Stapel mit n Dokumenten anzeigen“ bleibt auch schmal sichtbar, als eigene Zeile unter „Signieren“: Der
      Zähler der Kopfzeile allein sagt nicht, dass dort der ganze Stapel signiert wird */
   .inspector-footer .insp-back.insp-stack {
     display: inline-flex;
-    flex: 1 0 100%;
+    flex: 1 1 40%;
     justify-content: center;
+    min-height: 44px;
+  }
+  /* „Nur dieses signieren“ und der Verweis teilen sich die Zeile unter dem Hauptknopf */
+  .inspector-footer .sign-only {
+    flex: 1 1 40%;
+    width: auto;
     min-height: 44px;
   }
 }

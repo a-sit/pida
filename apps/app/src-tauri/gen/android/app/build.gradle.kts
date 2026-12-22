@@ -81,10 +81,10 @@ android {
         minSdk = 28
         // Google Play verlangt für neue Apps und Updates API 36 (Android 16)
         targetSdk = 36
-        // tauri.properties (von der CLI aus `version` in tauri.conf.json erzeugt): 0.9.9 → versionCode
-        // 0 · 1000000 + 9 · 1000 + 9 = 9009; die Rückfallwerte entsprechen dem, falls die Datei fehlt
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "9009").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "0.9.9")
+        // tauri.properties (von der CLI aus `version` in tauri.conf.json erzeugt): 0.9.10 → versionCode
+        // 0 · 1000000 + 9 · 1000 + 10 = 9010; die Rückfallwerte entsprechen dem, falls die Datei fehlt
+        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "9010").toInt()
+        versionName = tauriProperties.getProperty("tauri.android.versionName", "0.9.10")
     }
     sourceSets {
         getByName("main") {
