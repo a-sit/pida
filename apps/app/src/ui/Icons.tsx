@@ -41,12 +41,6 @@ export const IconDownload = (p: IconProps) => (
     <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" />
   </Icon>
 );
-export const IconFile = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-    <path d="M14 3v5h5" />
-  </Icon>
-);
 export const IconFileText = (p: IconProps) => (
   <Icon {...p}>
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
@@ -114,11 +108,6 @@ export const IconSearch = (p: IconProps) => (
     <path d="m20 20-4.2-4.2" />
   </Icon>
 );
-export const IconCommand = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z" />
-  </Icon>
-);
 export const IconSettings = (p: IconProps) => (
   <Icon {...p}>
     <circle cx="12" cy="12" r="3" />
@@ -175,12 +164,6 @@ export const IconLock = (p: IconProps) => (
   <Icon {...p}>
     <rect x="5" y="10.5" width="14" height="10" rx="2" />
     <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
-  </Icon>
-);
-export const IconKey = (p: IconProps) => (
-  <Icon {...p}>
-    <circle cx="8" cy="15" r="4" />
-    <path d="m11 12 8-8M16 7l2 2M14 9l1.5 1.5" />
   </Icon>
 );
 export const IconUsbKey = (p: IconProps) => (
@@ -363,12 +346,6 @@ export const IconPlay = (p: IconProps) => (
     <path d="M10 8.5v7l5.5-3.5z" />
   </Icon>
 );
-export const IconUser = (p: IconProps) => (
-  <Icon {...p}>
-    <circle cx="12" cy="8" r="4" />
-    <path d="M4 21a8 8 0 0 1 16 0" />
-  </Icon>
-);
 export const IconGrip = (p: IconProps) => (
   <Icon {...p}>
     <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth={2.6} />
@@ -383,22 +360,11 @@ export const IconHome = (p: IconProps) => (
 
 /* ---------------------------------------------------------------- Ergänzungen der App (ADR 0004 §4.2) */
 
-/** Dokument (wie `IconFileText`; Name aus der bisherigen App). */
-export const IconDocument = IconFileText;
 export const IconChevronLeft = (p: IconProps) => (
   <Icon {...p}>
     <path d="m15 6-6 6 6 6" />
   </Icon>
 );
-/** Neue Seite anhängen. */
-export const IconPagePlus = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-    <path d="M14 3v5h5M12 11v6M9 14h6" />
-  </Icon>
-);
-/** FIDO2-Sicherheitsschlüssel (wie `IconUsbKey`). */
-export const IconFido = IconUsbKey;
 /** Als Standard verwenden. */
 export const IconStar = (p: IconProps) => (
   <Icon {...p}>

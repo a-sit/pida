@@ -80,6 +80,9 @@ impl Preanalysis {
     }
 }
 
+/// Ergebnis der Voranalyse: Zusammenfassung, Vorschaubild, SHA-256 der gelesenen Bytes.
+pub(crate) type PreanalysisResult = (Result<DocSummary, WorkflowError>, Option<Arc<[u8]>>, Option<Vec<u8>>);
+
 /// Lädt, analysiert und rendert die Miniatur eines Dokuments (Blocking-Pool); das Dokument wird danach
 /// freigegeben. Dritter Wert: SHA-256 der gelesenen Datei.
 pub(crate) fn preanalyze(
@@ -89,7 +92,7 @@ pub(crate) fn preanalyze(
     search_qr: bool,
     render: Option<&dyn RenderBackend>,
     mark_auto_fields: &dyn Fn(&crate::docs::DocData, &mut [pida_placement::EmptyFieldCandidate]),
-) -> (Result<DocSummary, WorkflowError>, Option<Arc<[u8]>>, Option<Vec<u8>>) {
+) -> PreanalysisResult {
     let loaded = match crate::docs::load(id, path, engine, search_qr, false, render) {
         Ok(l) => l,
         Err(e) => return (Err(e), None, None),

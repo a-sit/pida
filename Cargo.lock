@@ -4048,7 +4048,6 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "zeroize",
 ]
 
@@ -4301,7 +4300,6 @@ dependencies = [
  "pida-workflow",
  "serde_json",
  "tokio",
- "tracing",
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]

@@ -16,11 +16,6 @@
 .workspace.pages-open {
   grid-template-columns: var(--thumbs-w) minmax(0, 1fr) var(--insp-w);
 }
-.workspace-locked {
-  grid-template-columns: minmax(0, 1fr);
-  background: var(--c-sunken);
-  overflow: auto;
-}
 .thumbs {
   overflow: auto;
   padding: var(--sp-4) var(--sp-3) 72px;
@@ -685,10 +680,6 @@
 .state-text {
   color: var(--c-text-2);
 }
-.state-form {
-  display: grid;
-  gap: var(--sp-4);
-}
 .state-actions {
   display: flex;
   flex-wrap: wrap;
@@ -792,10 +783,6 @@
 .insp-warning {
   display: grid;
   gap: var(--sp-3);
-}
-.insp-reason {
-  font-size: var(--fs-12);
-  color: var(--c-text-3);
 }
 .insp-preview-img {
   display: block;
@@ -908,7 +895,6 @@
     min-height: 44px;
   }
 }
-
 
 /* Optionen › Sprache des Signaturblocks: Beschriftung links, DE/EN rechts (wie die Schalter darunter) */
 .insp-block-lang-row {
@@ -1034,14 +1020,6 @@
 }
 .insp-pos-coords > .field > .field-label {
   align-self: end;
-}
-.insp-pos-form {
-  display: grid;
-  gap: var(--sp-2);
-  justify-items: start;
-}
-.insp-pos-form .field {
-  justify-self: stretch;
 }
 .insp-pos-hint {
   display: grid;

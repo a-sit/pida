@@ -3,10 +3,8 @@
 # Verbindliche Grundlage: docs/00-architektur-und-umsetzungsplan.md (§2 Stack/Pinning, §3 Architektur)
 # und docs/adr/0001-workspace-und-schnittstellen.md (Crate-Graph, Ownership, Regeln für die parallele Arbeit).
 #
-# WICHTIG für die Paket-Agenten: Diese Datei ändert nur die Integration. Neue Abhängigkeiten kommen
-# zunächst in das eigene Crate-Cargo.toml (mit `workspace = true`, wenn hier vorhanden, sonst mit
-# exakter Version); die Integration hebt sie danach in [workspace.dependencies]. Siehe ADR 0001 §4
-# und docs/entwicklung.md („Abhängigkeiten“).
+# Neue Abhängigkeiten: hier in [workspace.dependencies] mit Version, im Crate mit `workspace = true`
+# (docs/entwicklung.md „Abhängigkeiten“).
 
 [workspace]
 resolver = "3"

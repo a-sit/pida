@@ -23,7 +23,6 @@ pida-i18n = { workspace = true }
 pida-fs = { workspace = true }
 pida-render = { workspace = true, features = ["pdfium"] }
 serde_json = { workspace = true }
-tracing = { workspace = true }
 
 # nur im Browser: Anbindung an JavaScript; Zufall über crypto.getRandomValues (beide getrandom-Generationen)
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
