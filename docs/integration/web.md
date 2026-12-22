@@ -112,7 +112,7 @@ unverschlüsselt.
 
 Sitzungen leben höchstens 30 Minuten, höchstens 2000 gleichzeitig; je Client (IPv4-Adresse bzw. IPv6-Netz /64) höchstens 200 offene
 und 60 neue pro Minute (sonst `429`). Einen Befehl nimmt der Server nur an, wenn A-Trust darauf wartet, und je Sitzung
-nur einen zugleich; alle Anfragen zusammen belegen höchstens 512 MB (sonst `503`), der Dienst höchstens 1 GB
+nur einen zugleich; alle Anfragen zusammen belegen höchstens 512 MB, ein Client höchstens 224 MB davon (sonst `503`), der Dienst höchstens 1 GB
 (`MemoryMax`). Weitergegeben werden nur
 `InfoboxReadRequest` und `CreateCMSSignatureRequest` im SL-Namespace; alle `/api/`-Antworten tragen
 `Content-Security-Policy: sandbox`. Die Oberfläche selbst kommt mit einer Inhaltsrichtlinie: Skripte und

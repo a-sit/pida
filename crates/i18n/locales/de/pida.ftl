@@ -856,7 +856,7 @@ ng-ui-about-release-notes = Versionshinweise
 ng-ui-about-source = Quellcode
 ng-ui-about-privacy = Datenschutz
 ng-ui-about-license =
-    Diese Software wird von A-SIT unter den Bedingungen der EUPL-1.2 frei zur Verfügung gestellt; der Lizenztext liegt dem Programm bei. Lizenzbedingungen unter <a>https://technology.a-sit.at/lizenzbedingungen/</a>. Technischer Support unter <a href="mailto:pida@a-sit.at">pida@a-sit.at</a>.
+    Diese Software wird von A-SIT unter den Bedingungen der EUPL-1.2 frei zur Verfügung gestellt; der Lizenztext liegt dem Programm bei. Lizenzbedingungen unter <a>https://github.com/a-sit/pida/blob/main/LICENSE</a>. Technischer Support unter <a href="mailto:pida@a-sit.at">pida@a-sit.at</a>.
 
     Enthaltene Drittkomponenten stehen unter eigenen Lizenzen, die mit der EUPL vereinbar sind – siehe „Drittlizenzen anzeigen“.
 ng-ui-about-not-official = PIDA ist ein Open-Source-Projekt von A-SIT und kein offizielles Produkt der Republik Österreich oder der A-Trust GmbH. „ID Austria“ ist eine Marke der Republik Österreich; die Bezeichnung nennt nur das unterstützte Signaturverfahren.
