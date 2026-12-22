@@ -992,7 +992,14 @@ impl Dialog {
                             Ok(Err(e @ (Fido2Error::PinRequired | Fido2Error::PinInvalid))) if provider.supports_pin() => {
                                 ask_pin = Some(e);
                             }
-                            Ok(Err(e)) => problem = Some(fido2_problem(&e)),
+                            Ok(Err(e)) => {
+                                // gesperrt: die falsche PIN nicht beim nächsten Versuch ungefragt noch einmal senden –
+                                // jeder Fehlversuch zählt bis zur endgültigen Sperre des Schlüssels
+                                if matches!(e, Fido2Error::PinAuthBlocked | Fido2Error::Locked) {
+                                    pin = None;
+                                }
+                                problem = Some(fido2_problem(&e));
+                            }
                             Err(e) => {
                                 problem = Some(FormProblem::Fido2Error {
                                     code: "fido2-internal".into(),
