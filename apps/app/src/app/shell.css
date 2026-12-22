@@ -85,6 +85,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Welches Dokument offen ist, muss immer lesbar sein: der Name behält Platz, die Angaben daneben weichen */
+.app-header:has(.stack-nav) .header-doc-name {
+  min-width: min(100%, 9ch);
+}
 .header-doc-meta {
   font-size: var(--fs-13);
   color: var(--c-text-3);
@@ -178,7 +182,20 @@
 }
 
 /* ------------------------------------------------------------ Responsiv (Kopfzeile, Hinweise) */
+/* Mit Stapelzähler ist die Kopfzeile am vollsten: zuerst weichen Beschriftung der Befehle, Angaben zum Dokument und
+   Untertitel der Wortmarke, nicht der Dateiname */
+@media (max-width: 1360px) {
+  .app-header:has(.stack-nav) .command-button {
+    min-width: 0;
+  }
+  .app-header:has(.stack-nav) :is(.command-button-text, .header-doc-meta, .wordmark-tag) {
+    display: none;
+  }
+}
 @media (max-width: 960px) {
+  .app-header:has(.stack-nav) :is(.command-button .keys, .hide-narrow) {
+    display: none;
+  }
   .command-button {
     min-width: 0;
   }
@@ -275,6 +292,14 @@
   .app-header:has(.header-context) .wordmark-text,
   .wordmark-tag,
   .header-home {
+    display: none;
+  }
+}
+
+/* 320 px (kleine Telefone, 400 % Vergrößerung): der Stapelzähler braucht den Platz der Befehlssuche; alle Befehle gibt
+   es auch an ihrem Ort in der Oberfläche */
+@media (max-width: 359px) {
+  .app-header:has(.stack-nav) .command-button {
     display: none;
   }
 }
