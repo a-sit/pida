@@ -131,8 +131,8 @@ pub trait BackendSession: Send {
         results.into_iter().next().ok_or_else(|| BackendError::Internal("sign lieferte kein Ergebnis".into()))
     }
 
-    /// Räumt nach einem Abbruch auf (idempotent, auch ohne laufenden Vorgang): gemerkte Passwörter
-    /// werden gelöscht (F-72: Benutzername bleibt), offene Verbindungen geschlossen. Laufende
+    /// Räumt nach einem Abbruch auf (idempotent, auch ohne laufenden Vorgang): offene Verbindungen
+    /// werden geschlossen. Ob ein nur im Speicher gemerktes Passwort bleibt, entscheidet das Backend (ID Austria: ja). Laufende
     /// Vorgänge bricht der Kern vorher über [`SessionContext::cancel`] ab (siehe oben).
     async fn cancel(&mut self);
 }
