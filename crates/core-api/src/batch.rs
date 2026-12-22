@@ -81,7 +81,7 @@ impl Preanalysis {
 }
 
 /// Lädt, analysiert und rendert die Miniatur eines Dokuments (Blocking-Pool); das Dokument wird danach
-/// freigegeben.
+/// freigegeben. Dritter Wert: SHA-256 der gelesenen Datei.
 pub(crate) fn preanalyze(
     id: DocId,
     path: &Path,
@@ -89,10 +89,10 @@ pub(crate) fn preanalyze(
     search_qr: bool,
     render: Option<&dyn RenderBackend>,
     mark_auto_fields: &dyn Fn(&crate::docs::DocData, &mut [pida_placement::EmptyFieldCandidate]),
-) -> (Result<DocSummary, WorkflowError>, Option<Arc<[u8]>>) {
+) -> (Result<DocSummary, WorkflowError>, Option<Arc<[u8]>>, Option<Vec<u8>>) {
     let loaded = match crate::docs::load(id, path, engine, search_qr, false, render) {
         Ok(l) => l,
-        Err(e) => return (Err(e), None),
+        Err(e) => return (Err(e), None, None),
     };
     let data = &loaded.data;
     let placeholder = match &loaded.placeholder {
@@ -131,7 +131,7 @@ pub(crate) fn preanalyze(
             }
         }
     });
-    (Ok(summary), thumb)
+    (Ok(summary), thumb, Some(data.sha256.clone()))
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -183,6 +183,16 @@ fn written_by_batch(queue: &Queue, path: &Path) -> bool {
         .iter()
         .flat_map(|b| b.items.iter())
         .any(|i| matches!(&i.status, BatchItemStatus::Signed { output } if output.path == path))
+}
+
+/// Ist `path` die Eingabe eines Dokuments der Warteschlange (offen, wartend oder erledigt)? Verglichen wird die
+/// tatsächliche Datei (Symlinks, Groß-/Kleinschreibung des Dateisystems), sonst der Pfad.
+fn is_input(queue: &Queue, path: &Path) -> bool {
+    let real = |p: &Path| pida_fs::canonicalize(p).ok();
+    let target = real(path);
+    let same = |p: &Path| p == path || (target.is_some() && real(p) == target);
+    queue.current.iter().chain(&queue.pending).any(|d| same(&d.path))
+        || queue.batch.iter().flat_map(|b| &b.items).filter_map(|i| queue.find(i.doc)).any(|d| same(&d.path))
 }
 
 /// Ziel nach F-81/F-82 im Ordner `folder` (ohne Ordner bzw. Speichern-Dialog: neben der Quelle).
@@ -273,9 +283,11 @@ impl crate::runtime::CoreTask {
         let folder = self.batch_folder(output, true);
         let postfix = &self.cfg.settings.output.postfix;
         // „Überschreiben“ gilt für Dateien, die es vor dem Stapel gab – nie für ein Ergebnis dieses Stapels
-        // (gleicher Dateiname aus verschiedenen Ordnern): dann „Beide behalten“, das Ziel ist frei
+        // (gleicher Dateiname aus verschiedenen Ordnern) und nie für ein Original (`a.pdf` und `a_signed.pdf` im
+        // selben Stapel bzw. leerer Dateizusatz): dann „Beide behalten“, das Ziel ist frei
+        let target = target_path(&input, folder.as_deref(), postfix);
         let (path, exists) = if on_existing == ExistingPolicy::Overwrite
-            && written_by_batch(queue, &target_path(&input, folder.as_deref(), postfix))
+            && (written_by_batch(queue, &target) || is_input(queue, &target))
         {
             (batch_target(&input, folder.as_deref(), postfix, ExistingPolicy::KeepBoth).0, false)
         } else {

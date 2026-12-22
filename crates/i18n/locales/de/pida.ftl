@@ -765,6 +765,8 @@ ng-open-missing =
 ng-batch-done = { $signed } von { $total } Dokumenten signiert.
 ng-batch-nothing-to-sign = Im Stapel ist kein Dokument zum Signieren bereit.
 ng-batch-output-folder-required = Bitte wählen Sie vor dem Start einen Ordner für die signierten Dokumente.
+ng-batch-still-saving = Das vorige Dokument wird noch gespeichert – bitte gleich noch einmal starten.
+ng-document-changed = Die Datei wurde seit der Anzeige geändert. Bitte öffnen und prüfen Sie sie vor dem Signieren.
 ng-batch-aborted =
     { $signed ->
         [0] Stapel abgebrochen – es wurde noch kein Dokument signiert.
@@ -821,7 +823,7 @@ ng-ui-about-logo = PIDA-Symbol
 ng-ui-about-version-date = Version { $version } · { $date }
 ## Update in der App (ADR 0004 Nachtrag 34): Gründe des Kerns nach „Update nicht möglich: “ (klein, ohne Punkt)
 ng-update-install-signature = die Signatur des Update-Pakets ist ungültig – es wurde verworfen
-ng-update-install-busy = gerade wird signiert – bitte danach erneut versuchen
+ng-update-install-busy = es wird gerade signiert oder ein Ergebnis ist noch nicht gespeichert – bitte danach erneut versuchen
 ng-update-install-failed = die Installation ist hier nicht möglich (Rechte oder Speicherplatz); bitte von der Release-Seite installieren
 ng-ui-update-install-now = Jetzt aktualisieren
 ng-ui-update-install-retry = Erneut versuchen

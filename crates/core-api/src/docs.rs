@@ -22,6 +22,8 @@ pub(crate) struct DocData {
     pub src: Arc<SourcePdf>,
     pub report: DocReport,
     pub pages: Vec<PageInfo>,
+    /// SHA-256 der geladenen Bytes (Stapel: Ist die Datei noch die gesehene?)
+    pub sha256: Vec<u8>,
     renderer: Mutex<Option<Box<dyn Renderer>>>,
 }
 
@@ -40,7 +42,8 @@ impl DocData {
     pub(crate) fn new(id: DocId, path: PathBuf, src: Arc<SourcePdf>, report: DocReport) -> DocData {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let pages = src.pages().to_vec();
-        DocData { id, name, src, report, pages, renderer: Mutex::new(None) }
+        let sha256 = pida_cades::DigestAlg::Sha256.digest(src.bytes()).value;
+        DocData { id, name, src, report, pages, sha256, renderer: Mutex::new(None) }
     }
 
     /// Führt `f` mit dem (bei Bedarf geöffneten) Renderer aus.

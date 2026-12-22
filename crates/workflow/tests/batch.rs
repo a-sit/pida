@@ -970,6 +970,9 @@ fn abort_while_writing_keeps_the_saved_result() {
     let e = d.send(Event::BatchAbort);
     assert!(e.contains(&Effect::CancelSession));
     assert_eq!(status(&d.state, 2), BatchItemStatus::Cancelled);
+    // solange geschrieben wird, beginnt kein neuer Lauf: `Saved` könnte sonst einem anderen Dokument gutgeschrieben werden
+    let restarted = started(d.state.clone(), BackendId::AtrustNative, &[3], ExistingPolicy::KeepBoth);
+    assert!(matches!(restarted.state, State::BatchOverview { .. }), "Start abgelehnt");
     d.send(Event::Saved(info("/out/doc2_signed.pdf")));
     assert!(matches!(d.state, State::BatchOverview { .. }));
     assert!(matches!(status(&d.state, 2), BatchItemStatus::Signed { .. }), "gespeichert ist gespeichert");

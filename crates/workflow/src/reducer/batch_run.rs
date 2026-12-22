@@ -32,9 +32,10 @@ use crate::queue::{DocId, DocResult, InputDocument, Queue};
 use crate::state::{
     BackendOption, BatchOutput, BlockSlot, Context, DocFacts, Effect, Event, ExistingPolicy, MSG_BATCH_ABORTED,
     MSG_BATCH_ADDED, MSG_BATCH_DONE, MSG_BATCH_ITEM_SIGNED, MSG_BATCH_NOTHING_TO_SIGN,
-    MSG_BATCH_OUTPUT_FOLDER_REQUIRED, MSG_BATCH_PENDING_APP_REQUEST, MSG_CERT_CACHE_MISMATCH, MSG_CONSTRAINT_CERTIFIED,
-    MSG_SIGNER_UNAVAILABLE, MSG_SIGNING_DECLINED, ParkedPlacement, PlaceholderFound, PlacementOrigin, PositionChoice,
-    RetryTarget, SignFlow, SigningPhase, State, Step, Target, Transition, WorkflowError, WorkspaceEdit,
+    MSG_BATCH_OUTPUT_FOLDER_REQUIRED, MSG_BATCH_PENDING_APP_REQUEST, MSG_BATCH_STILL_SAVING, MSG_CERT_CACHE_MISMATCH,
+    MSG_CONSTRAINT_CERTIFIED, MSG_DOCUMENT_CHANGED, MSG_SIGNER_UNAVAILABLE, MSG_SIGNING_DECLINED, ParkedPlacement,
+    PlaceholderFound, PlacementOrigin, PositionChoice, RetryTarget, SignFlow, SigningPhase, State, Step, Target,
+    Transition, WorkflowError, WorkspaceEdit,
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -759,6 +760,10 @@ fn start(
         return refuse(queue, MSG_SIGNER_UNAVAILABLE);
     };
     let Some(output) = output else { return refuse(queue, MSG_BATCH_OUTPUT_FOLDER_REQUIRED) };
+    // Nach „Stapel abbrechen“ kann das Schreiben noch laufen: `Saved` gehört zu jenem Dokument, nicht zum neuen Lauf
+    if queue.batch.as_ref().is_some_and(|b| b.writing.is_some()) {
+        return refuse(queue, MSG_BATCH_STILL_SAVING);
+    }
     queue.park_current();
     let batch = queue.batch.as_mut().expect("Einträge geprüft");
     batch.last_run = None;
@@ -1098,7 +1103,12 @@ impl Lauf<'_> {
         }
         let doc = facts.id;
         let item = self.item(doc).cloned();
-        if !warnings.is_empty() && !item.as_ref().is_some_and(|i| i.reviewed) {
+        let changed = warnings.iter().any(|w| w == MSG_DOCUMENT_CHANGED);
+        if changed && let Some(i) = self.queue.batch.as_mut().and_then(|b| b.item_mut(doc)) {
+            // eine frühere Bestätigung galt dem alten Inhalt
+            i.reviewed = false;
+        }
+        if changed || (!warnings.is_empty() && !item.as_ref().is_some_and(|i| i.reviewed)) {
             // Analysewarnung: erst einzeln öffnen und bestätigen – nie im Lauf durchwinken
             self.set_status(doc, BatchItemStatus::NeedsReview { codes: warnings });
             self.effects.push(Effect::Discard(doc));
@@ -1236,6 +1246,9 @@ pub(super) fn signing(state: State, event: Event, ctx: &Context) -> Transition {
         }
         Event::PhaseCompleted(done) if completes(l.run.phase, done) => {
             if l.run.skipping {
+                if done == SigningPhase::OpeningSession {
+                    l.run.session_open = true;
+                }
                 return l.skip_done(None);
             }
             match l.run.phase {
