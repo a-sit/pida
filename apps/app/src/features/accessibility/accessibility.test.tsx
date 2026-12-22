@@ -129,6 +129,27 @@ describe('Platzierung ohne Vorschau', () => {
     await expectNoAxeViolations(container);
   });
 
+  it('eingetippte Millimeter ohne „Übernehmen“: „Signieren“ übernimmt sie zuerst, falsche Werte signieren nicht', async () => {
+    const { mock, user } = renderApp({ view: a11yView({ ...ON, check_before_sign: false }) });
+    const panel = await screen.findByTestId('placement-panel');
+    await user.click(within(panel).getByRole('button', { name: /Position in Millimetern/ }));
+    // Millimeter stellt erst mit „Position übernehmen“ etwas um
+    expect(mock.dispatched.some((e) => e.type === 'place_blocks')).toBe(false);
+    const x = within(panel).getByRole('textbox', { name: 'Von links (mm)' });
+    await user.clear(x);
+    await user.type(x, '900');
+    await user.click(screen.getByRole('button', { name: /^Signieren/ }));
+    await waitFor(() => expect(x).toHaveFocus());
+    expect(mock.dispatched.some((e) => e.type === 'sign_with')).toBe(false);
+    await user.clear(x);
+    await user.type(x, '20,5');
+    await user.click(screen.getByRole('button', { name: /^Signieren/ }));
+    await waitFor(() => expect(mock.dispatched.some((e) => e.type === 'sign_with')).toBe(true));
+    const types = mock.dispatched.map((e) => e.type);
+    expect(types.indexOf('move_block')).toBeGreaterThanOrEqual(0);
+    expect(types.indexOf('move_block')).toBeLessThan(types.indexOf('sign_with'));
+  });
+
   it('Millimeter: Bereich wird geprüft, gültige Werte gehen als move_block (pt) an den Kern', async () => {
     const { mock, user } = renderApp({ view: a11yView(ON) });
     const panel = await screen.findByTestId('placement-panel');
