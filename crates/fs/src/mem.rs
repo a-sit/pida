@@ -117,13 +117,16 @@ pub fn create_dir(path: impl AsRef<Path>) -> io::Result<()> {
 /// Datei löschen.
 pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
     let p = norm(path.as_ref());
-    FS.with(|fs| match fs.borrow_mut().remove(&p) {
-        Some(Node::File { .. }) => Ok(()),
-        Some(n) => {
-            fs.borrow_mut().insert(p, n);
-            Err(io::Error::new(io::ErrorKind::IsADirectory, "Ordner"))
+    FS.with(|fs| {
+        let mut fs = fs.borrow_mut();
+        match fs.get(&p) {
+            Some(Node::File { .. }) => {
+                fs.remove(&p);
+                Ok(())
+            }
+            Some(_) => Err(io::Error::new(io::ErrorKind::IsADirectory, "Ordner")),
+            None => Err(not_found(&p)),
         }
-        None => Err(not_found(&p)),
     })
 }
 

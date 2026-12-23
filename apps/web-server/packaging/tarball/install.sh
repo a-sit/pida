@@ -45,6 +45,12 @@ if [ -d /run/systemd/system ]; then
     if [ "$START" = 1 ]; then
         systemctl enable pida-web.service >/dev/null
         systemctl restart pida-web.service
+        # ein Dienst, der gleich wieder endet (Port belegt, falsche Einstellung), ist nicht installiert
+        sleep 2
+        if ! systemctl is-active --quiet pida-web.service; then
+            echo "install.sh: Der Dienst pida-web läuft nicht – siehe: journalctl -u pida-web" >&2
+            exit 1
+        fi
     fi
     echo "PIDA Web $(cat "$PREFIX/VERSION") installiert ($PREFIX); Dienst: systemctl status pida-web"
 else

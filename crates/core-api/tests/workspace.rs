@@ -2112,6 +2112,10 @@ fn signing_form(v: &ViewState, pred: impl Fn(&NativeForm) -> bool) -> bool {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn real_core_views_for_the_ui() {
     let pdfium = pdfium_dir().is_some();
+    if !pdfium {
+        eprintln!("übersprungen: ohne PDFium (vorher `source tools/env.sh`)");
+        return;
+    }
     let mut states: Vec<(String, ViewState)> = Vec::new();
     let mut roots: Vec<(String, &str)> = Vec::new();
     let mut add_roots = |fx: &Fixture| {

@@ -61,10 +61,14 @@ fn differs(p: &[u8; 4], background: &[u8; 4], tolerance: u32) -> bool {
     d >= tolerance
 }
 
+/// Höchstzahl der Zellen je Achse (über 8 m Seitenlänge): Was weiter außen liegt, zählt zur letzten Zelle. Ohne die
+/// Grenze forderte eine unsinnige `/MediaBox` viele GB an.
+const MAX_CELLS: usize = 1 << 13;
+
 /// Zellenzahl für `extent` pt (mindestens 1, auch bei `NaN` oder negativen Werten).
 fn cells(extent: f32) -> usize {
     let n = (extent / GRID_CELL_PT).ceil();
-    if n.is_finite() && n >= 1.0 { (n as usize).min(1 << 20) } else { 1 }
+    if n.is_finite() && n >= 1.0 { (n as usize).min(MAX_CELLS) } else { 1 }
 }
 
 impl OccupancyGrid {
@@ -577,6 +581,7 @@ mod tests {
         assert!(!grid.occupied(rect(f32::NAN, 0.0, f32::NAN, 10.0)));
         assert!(!grid.occupied(rect(10.0, 10.0, 10.0, 10.0)));
         let _ = OccupancyGrid::empty(f32::NAN, f32::INFINITY);
+        assert!(OccupancyGrid::empty(1e9, 1e9).bits.len() <= (MAX_CELLS * MAX_CELLS) / 64);
     }
 
     /// Raster aus einem synthetischen Forced-Color-Bild (72 dpi, Zeile 0 = oben); Kantenglättung unter

@@ -20,6 +20,7 @@ import { Button, RadioCards, Segmented, SwitchField, TextInput } from '../../ui/
 import { IconChevronRight, IconGrip, IconQr, IconRefresh, IconSettings, IconSliders, IconTarget, IconWand } from '../../ui/Icons';
 import { accessibilityOf, formatMm, parseMm, PT_PER_MM } from '../accessibility';
 import { useOverlapOptions } from './overlap';
+import { registerPendingInput } from './pendingInput';
 import { announceText, blockTotal, displayPages, isAutoPlaced, offeredField, zoneText } from './placement';
 
 type Method = 'manual' | 'auto' | 'placeholder' | 'coords' | 'free';
@@ -394,7 +395,7 @@ function CoordsDetail({ doc, editable, sizes, onUse }: { doc: DocumentView; edit
     // Fehler gilt bis zur nächsten Eingabe in diesem Feld
     setErrors((old) => ({ ...old, [k]: undefined }));
   };
-  const apply = () => {
+  const apply = async (): Promise<boolean> => {
     const e: CoordErrors = {};
     const p = /^\d+$/.test(values.page.trim()) ? Number(values.page.trim()) : NaN;
     const x = parseMm(values.x);
@@ -408,19 +409,23 @@ function CoordsDetail({ doc, editable, sizes, onUse }: { doc: DocumentView; edit
       // Fokus auf das erste falsche Feld (WCAG 3.3.1): Screenreader lesen Bezeichnung und Fehler (aria-describedby);
       // keine zusätzliche Ansage, die `role="alert"` der Felder melden die Fehler schon
       requestAnimationFrame(() => formRef.current?.querySelector<HTMLInputElement>('input[aria-invalid="true"]')?.focus());
-      return;
+      return false;
     }
     setDirty(false);
     onUse();
-    void dispatch({ type: 'move_block', page: p - 1, x: (x as number) * PT_PER_MM, y: (y as number) * PT_PER_MM });
+    return dispatch({ type: 'move_block', page: p - 1, x: (x as number) * PT_PER_MM, y: (y as number) * PT_PER_MM });
   };
+  // „Signieren“ (Knopf, ⌘↵) mit eingetippten, noch nicht übernommenen Werten: erst übernehmen (Fehler: nicht signieren)
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+  useEffect(() => (dirty && editable ? registerPendingInput(() => applyRef.current()) : undefined), [dirty, editable]);
   return (
     <form
       ref={formRef}
       className="stack-3"
       onSubmit={(ev) => {
         ev.preventDefault();
-        apply();
+        void apply();
       }}
     >
       <div className="insp-pos-coords">

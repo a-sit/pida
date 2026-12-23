@@ -247,19 +247,6 @@
   background: var(--c-accent-soft);
   color: var(--c-accent-on-soft);
 }
-.count-pill {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: var(--r-pill);
-  background: var(--c-active);
-  color: var(--c-text-2);
-  font-size: var(--fs-12);
-  font-weight: var(--fw-semibold);
-  margin-left: 4px;
-}
 
 .spinner {
   animation: spin 0.9s linear infinite;
@@ -725,11 +712,6 @@
   background: var(--c-success-soft);
   border-color: var(--c-success-border);
   color: var(--c-success-on-soft);
-}
-.callout-danger {
-  background: var(--c-danger-soft);
-  border-color: var(--c-danger-border);
-  color: var(--c-danger-on-soft);
 }
 .callout .btn-secondary {
   color: var(--c-text);
@@ -1247,9 +1229,6 @@
 .btn-wide {
   width: 100%;
 }
-.push-left {
-  margin-right: auto;
-}
 /* `inline-block` statt Flex: sonst fiele das Leerzeichen vor einer Zugriffstaste mitten im Text weg
    („PDF hinzufügen“ mit H) – Textstücke wären einzelne Flex-Elemente */
 .btn-label {
@@ -1304,15 +1283,6 @@
 .privacy-note .link {
   font-size: inherit;
   min-height: 0;
-}
-.privacy-lead {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--sp-2);
-}
-.privacy-lead > svg {
-  flex: none;
-  margin-top: 2px;
 }
 
 /* Rückfragen (`ConfirmDialog`) im neuen Stil */

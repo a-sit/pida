@@ -125,8 +125,7 @@ reproduziert KR-F01/KR-F02 für Golden-Tests.
   Abschlussbericht. Review: `MAX_IMAGE_PIXELS_PER_PAGE`, `PdfiumRenderer::lowest_object_edge`,
   `default_start_placement`. Hinweis: `PositionContext` hat ein neues öffentliches Feld (`compat`);
   Struct-Literale in anderen Crates brauchen `..PositionContext::new(pages)`.
-- QR-Bilder mit `/SMask`/`/Mask` (transparente PNG) werden nicht wie in PDF-AS dekodiert, weil
-  `FPDFImageObj_GetBitmap` Masken ignoriert. Abhilfe bei Bedarf: `FPDFImageObj_GetRenderedBitmap`
-  mit temporär nativer Matrix in der zweiten Dokumentinstanz.
+- QR-Bilder mit `/SMask`/`/Mask` (transparente PNG): seit Welle 3 mit angewandter Maske dekodiert
+  (`FPDFImageObj_GetRenderedBitmap` mit temporär nativer Matrix in der zweiten Dokumentinstanz).
 - Der Renderer läuft im Prozess; der Hilfsprozess für feindliche PDFs (Plan §6.6) ist Sache der
   Integration.

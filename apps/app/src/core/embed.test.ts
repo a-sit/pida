@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { connectEmbed, embedCaller, MAP_WINDOW_MS, type EmbedHost } from './embed';
+import { connectEmbed, currentIsHandedOver, embedCaller, MAP_WINDOW_MS, type EmbedHost } from './embed';
 import type { ViewState } from './types';
 
 /** Fenster von PIDA, geöffnet von einer fremden Seite (`opener`). */
@@ -71,6 +71,19 @@ describe('Übergabe aus einer fremden Seite: eigene Dokumente des Benutzers', ()
     h.onView(out('/pida/out/Privat_signiert.pdf'));
     await h.settle();
     expect(h.received).toEqual([]);
+    h.close();
+  });
+
+  it('neben eigenen Dokumenten bleibt das Fenster am Ende offen; nur Übergebenes geht statt in den Download zurück', async () => {
+    const h = handover(['Vertrag.pdf']);
+    h.onView(open(5, 'Vertrag.pdf'));
+    expect(currentIsHandedOver()).toBe(true);
+    h.onView(open(9, 'Privat.pdf'));
+    expect(currentIsHandedOver()).toBe(false);
+    h.onView(open(5, 'Vertrag.pdf'));
+    h.onView(out('/pida/out/Vertrag_signiert.pdf'));
+    await h.settle();
+    expect(h.received.at(-1)).toEqual({ type: 'done', keepOpen: true });
     h.close();
   });
 

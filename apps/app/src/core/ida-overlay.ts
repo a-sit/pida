@@ -37,6 +37,9 @@ interface Session {
 
 /** Längste Wartezeit auf eine Antwort von A-Trust (Anmeldung, TAN, App-Bestätigung). */
 const ANSWER_TIMEOUT_MS = 10 * 60 * 1000;
+/** So lange wird das Abholen der Antwort nach Netzfehlern wiederholt (Wechsel zur ID-Austria-App am Handy, WLAN weg). */
+const RETRY_WINDOW_MS = 2 * 60 * 1000;
+const RETRY_DELAY_MS = 1000;
 const IFRAME_NAME = 'pida-atrust';
 const POPUP_NAME = 'pida-atrust-popup';
 
@@ -184,6 +187,9 @@ class Overlay {
   }
 }
 
+/** Sitzung unbekannt, abgelaufen oder abgelehnt: Wiederholen hilft nicht. */
+class RelayGone extends Error {}
+
 /** Rückruf `sl(art, id, xml)` für den Kern. */
 export function createSlTransport(
   base: string,
@@ -195,6 +201,8 @@ export function createSlTransport(
   const api = (path: string) => new URL(`api/sl/${path}`, base).href;
   let session: Session | null = null;
   let config: RelayConfig | null = null;
+  /** Verbindungsaufbau vor der Sitzung: „Abbrechen“ in dieser Zeit verhindert, dass noch etwas hinausgeht */
+  let connecting: AbortController | null = null;
 
   const headers = (s: Session) => ({ Authorization: `Bearer ${s.token}` });
 
@@ -208,11 +216,25 @@ export function createSlTransport(
   /** Long-Poll bis zur Antwort von A-Trust. */
   const awaitAnswer = async (s: Session): Promise<Uint8Array> => {
     const deadline = Date.now() + ANSWER_TIMEOUT_MS;
+    let failingSince: number | null = null;
     while (Date.now() < deadline) {
-      const r = await fetch(api(`sessions/${s.id}/response`), { headers: headers(s), signal: s.abort.signal, cache: 'no-store' });
-      if (r.status === 200) return new Uint8Array(await r.arrayBuffer());
-      if (r.status === 204) continue;
-      throw new Error(`Rückkanal: HTTP ${r.status}`);
+      try {
+        const r = await fetch(api(`sessions/${s.id}/response`), { headers: headers(s), signal: s.abort.signal, cache: 'no-store' });
+        // der Server behält die Antwort bis zum nächsten Befehl: nach einem Abbruch beim Lesen einfach noch einmal
+        if (r.status === 200) return new Uint8Array(await r.arrayBuffer());
+        if (r.status === 204) {
+          failingSince = null;
+          continue;
+        }
+        if (r.status < 500) throw new RelayGone(`Rückkanal: HTTP ${r.status}`);
+        throw new Error(`Rückkanal: HTTP ${r.status}`);
+      } catch (e) {
+        if (s.abort.signal.aborted || e instanceof RelayGone) throw e;
+        failingSince ??= Date.now();
+        if (Date.now() - failingSince >= RETRY_WINDOW_MS) throw e;
+        await new Promise((done) => setTimeout(done, RETRY_DELAY_MS));
+        if (s.abort.signal.aborted) throw new DOMException('aborted', 'AbortError');
+      }
     }
     throw new Error('timeout');
   };
@@ -226,20 +248,24 @@ export function createSlTransport(
 
   const start = async (id: number, xml: string) => {
     let s: Session | null = null;
+    const abort = new AbortController();
+    connecting = abort;
+    const { signal } = abort;
     try {
-      config ??= (await fetch(new URL('api/config', base).href, { cache: 'no-store' }).then((r) => {
+      config ??= (await fetch(new URL('api/config', base).href, { cache: 'no-store', signal }).then((r) => {
         if (!r.ok) throw new Error(`Rückkanal: HTTP ${r.status}`);
         return r.json();
       })) as RelayConfig;
       // absolut (A-Trust) bzw. relativ zur Seite (Testgegenstelle des Servers)
       const endpoint = new URL(config.sl_endpoint, base).href;
-      const created = await fetch(api('sessions'), { method: 'POST' }).then((r) => {
+      const created = await fetch(api('sessions'), { method: 'POST', signal }).then((r) => {
         if (!r.ok) throw new Error(`Rückkanal: HTTP ${r.status}`);
         return r.json() as Promise<{ id: string; token: string }>;
       });
+      // zwischen Antwort und Overlay abgebrochen: nichts öffnen, nichts an A-Trust schicken
+      if (signal.aborted) throw new DOMException('aborted', 'AbortError');
       const t = translator(lang());
       const dataUrl = api(`data/${created.id}`);
-      const abort = new AbortController();
       const overlay = new Overlay(
         t,
         new URL(endpoint).host,
@@ -252,18 +278,20 @@ export function createSlTransport(
           onUserCancel();
           const current = s;
           setTimeout(() => {
-            if (current && session === current) abort.abort();
+            if (current && session === current) end(current, 'aborted');
           }, 1500);
         },
       );
       s = { id: created.id, token: created.token, first: xml, overlay, abort };
       session = s;
+      connecting = null;
       overlay.submit(endpoint, xml, dataUrl, IFRAME_NAME);
       const answer = await awaitAnswer(s);
       s.first = null;
       overlay.chainRunning();
       resolve(id, true, answer, '');
     } catch (e) {
+      if (connecting === abort) connecting = null;
       fail(id, s, e);
     }
   };
@@ -287,8 +315,10 @@ export function createSlTransport(
     if (kind === 'exchange') {
       if (session) void next(session, id, payload);
       else void start(id, payload);
-    } else if (kind === 'close' && session) {
-      end(session, payload === 'done' ? 'done' : 'aborted');
+    } else if (kind === 'close') {
+      connecting?.abort();
+      connecting = null;
+      if (session) end(session, payload === 'done' ? 'done' : 'aborted');
     }
   };
 }

@@ -68,4 +68,40 @@ describe('A-Trust-Overlay (Web)', () => {
     expect(document.querySelector('.ida-overlay')).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
+
+  it('„Abbrechen“ während des Verbindens: kein Overlay, nichts geht an A-Trust', async () => {
+    let created: (r: Response) => void = () => undefined;
+    const inner = fakeFetch();
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => (String(input).endsWith('api/sl/sessions') ? new Promise<Response>((r) => (created = r)) : inner(input, init))));
+    const resolve = vi.fn();
+    const sl = createSlTransport(BASE, resolve, () => 'de', vi.fn());
+    sl('exchange', 1, '<sl:CreateCMSSignatureRequest/>');
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    sl('close', 0, 'aborted');
+    created(new Response(JSON.stringify({ id: 's1', token: 'tok' })));
+    await vi.waitFor(() => expect(resolve).toHaveBeenCalledWith(1, false, expect.anything(), 'cancelled'));
+    expect(document.querySelector('.ida-overlay')).toBeNull();
+    expect(HTMLFormElement.prototype.submit).not.toHaveBeenCalled();
+  });
+
+  it('kurzer Netzausfall beim Warten: die Antwort kommt trotzdem an; eine abgelaufene Sitzung endet sofort', async () => {
+    vi.useFakeTimers();
+    try {
+      let polls = 0;
+      const answers: Array<() => Response> = [() => { throw new TypeError('Failed to fetch'); }, () => new Response(null, { status: 502 }), () => new Response('<ok/>')];
+      const inner = fakeFetch();
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => (String(input).endsWith('/response') ? (answers[polls++] ?? (() => new Response(null, { status: 410 })))() : inner(input, init))));
+      const resolve = vi.fn();
+      const sl = createSlTransport(BASE, resolve, () => 'de', vi.fn());
+      sl('exchange', 1, '<sl:InfoboxReadRequest/>');
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(resolve).toHaveBeenCalledWith(1, true, expect.anything(), '');
+      sl('exchange', 2, '<sl:CreateCMSSignatureRequest/>');
+      await vi.advanceTimersByTimeAsync(100);
+      expect(resolve).toHaveBeenLastCalledWith(2, false, expect.anything(), 'Rückkanal: HTTP 410');
+      expect(document.querySelector('.ida-overlay')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

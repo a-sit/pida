@@ -38,7 +38,7 @@ pub fn verify(term: &dyn Terminal, lang: Lang, file: &Path, json: bool) -> ExitC
     };
     let intact = checks.iter().all(|c| c.intact);
     if json {
-        let v = serde_json::json!({ "file": file, "intact": intact, "trust_checked": false, "signatures": checks });
+        let v = serde_json::json!({ "file": file, "signed": !checks.is_empty(), "intact": intact, "trust_checked": false, "signatures": checks });
         term.out(&serde_json::to_string_pretty(&v).unwrap_or_default());
     } else if checks.is_empty() {
         term.out(&tr(lang, "ng-cli-no-signatures", &[]));

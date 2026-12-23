@@ -32,6 +32,7 @@ ng-config-error-secret = Error accessing the keychain: { $detail }
     .text = The system keychain cannot be accessed.
 ng-config-file-missing = The configuration file “{ $path }” was not found.
 ng-config-reset-done = The previous settings were moved to “{ $path }”.
+ng-config-reset-failed = The settings could not be reset. Check whether the settings folder is writable.
 ng-secrets-not-persistent = No keychain available: passwords are only kept until PIDA exits.
 
 ## Configuration: reading PDF-Over.config (`pida_config::LegacyWarning::code`)
@@ -765,6 +766,8 @@ ng-open-missing =
 ng-batch-done = { $signed } of { $total } documents signed.
 ng-batch-nothing-to-sign = No document in the batch is ready to be signed.
 ng-batch-output-folder-required = Please choose a folder for the signed documents before starting.
+ng-batch-still-saving = The previous document is still being saved – please start again in a moment.
+ng-document-changed = The file has changed since it was shown. Please open and check it before signing.
 ng-batch-aborted =
     { $signed ->
         [0] Batch cancelled – no document had been signed yet.
@@ -821,7 +824,7 @@ ng-ui-about-logo = PIDA symbol
 ng-ui-about-version-date = Version { $version } · { $date }
 ## In-app update (ADR 0004 addendum 34): reasons from the core after "Update not possible: " (lower case, no full stop)
 ng-update-install-signature = the signature of the update package is invalid – it was discarded
-ng-update-install-busy = a signature is in progress – please try again afterwards
+ng-update-install-busy = a signature is in progress or a result has not been saved yet – please try again afterwards
 ng-update-install-failed = installing is not possible here (permissions or disk space); please install from the release page
 ng-ui-update-install-now = Update now
 ng-ui-update-install-retry = Try again
@@ -853,7 +856,7 @@ ng-ui-about-release-notes = Release notes
 ng-ui-about-source = Source code
 ng-ui-about-privacy = Privacy
 ng-ui-about-license =
-    This software is freely provided by A-SIT under the conditions of the EUPL-1.2; the license text is included with the program. Terms and details at <a>https://technology.a-sit.at/en/terms-of-a-license/</a>. For technical support, contact <a href="mailto:pida@a-sit.at">pida@a-sit.at</a>.
+    This software is freely provided by A-SIT under the conditions of the EUPL-1.2; the license text is included with the program. Terms and details at <a>https://github.com/a-sit/pida/blob/main/LICENSE</a>. For technical support, contact <a href="mailto:pida@a-sit.at">pida@a-sit.at</a>.
 
     Included third-party components are provided under their own licenses, which are compatible with the EUPL – see “Show third-party licenses”.
 ng-ui-about-not-official = PIDA is an open-source project by A-SIT and not an official product of the Republic of Austria or A-Trust GmbH. “ID Austria” is a trademark of the Republic of Austria; the name only identifies the supported signing method.

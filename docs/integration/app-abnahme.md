@@ -231,6 +231,9 @@ oder Logs. Einen Zustimmungsdialog gibt es nicht mehr (ADR 0003); der Kurzhinwei
 
 ## 3. Bekannte Grenzen (Stand dieser Abnahme)
 
+- **Sperre über `/Lock` mit `/P 1`** (die vorhandene Signatur erlaubt keine Änderung mehr, ohne dass das Dokument
+  zertifiziert ist): PIDA wertet sie nicht aus und signiert. Andere Prüfprogramme können die frühere Signatur danach als
+  verletzt anzeigen. Zertifizierte Dokumente (`DocMDP` mit `P=1`) lehnt PIDA ab.
 - Windows- und Linux-Bundles sind nur über die CI gebaut (Job `bundle`, Startprüfung dort zunächst
   informativ); die Drittlizenz-Hinweise kommen unter Windows noch nicht ins Debug-Bundle.
 - Keine Codesignatur/Notarisierung, kein Updater, kein Release-Workflow (Plan §9.3/§9.4).

@@ -196,7 +196,7 @@ pub fn prepare(src: &SourcePdf, plan: &SignPlan, cert: Option<&CertChain>) -> Re
         new_field = out.meta.new_field,
         "Signatur vorbereitet"
     );
-    Ok(Prepared {
+    let prepared = Prepared {
         original: src.shared_bytes(),
         increment: out.increment,
         signing_time: plan.signing_time,
@@ -208,7 +208,12 @@ pub fn prepare(src: &SourcePdf, plan: &SignPlan, cert: Option<&CertChain>) -> Re
             expected_signer: cert.map(|c| hex::encode(c.signer.as_der())),
             page_count_before: src.page_count(),
         },
-    })
+    };
+    // Aufbau schon jetzt prüfen, nicht erst nach der Freigabe am Signiermittel (Selbstprüfung I5/I6)
+    let new = SourcePdf::open(Arc::<[u8]>::from(prepared.placeholder_pdf()), &pida_pdf_cos::Limits::default())?;
+    crate::check::allowed_changes(src, &new, &prepared.meta)
+        .map_err(|e| PadesError::InvalidPlan(format!("Aufbau nicht signierbar: {e}")))?;
+    Ok(prepared)
 }
 
 /// Teil eines gestreamten Datenstroms.

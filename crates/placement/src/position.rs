@@ -706,8 +706,11 @@ pub fn resolve_position(
     let mut result = finish(page, make_new_page, y, notices);
     if !result.new_page && !scanned && result.height > 0.0 && result.width > 0.0 {
         let area = visible_block_rect(&result);
-        if let Ok(Some(true)) = scanner.region_occupied(result.page_index, area) {
-            result.notices.push(PlacementNotice::OverlapsContent);
+        match scanner.region_occupied(result.page_index, area) {
+            Ok(Some(true)) => result.notices.push(PlacementNotice::OverlapsContent),
+            Ok(_) => {}
+            // nicht prüfbar: nicht so tun, als wäre die Stelle frei
+            Err(_) => result.notices.push(PlacementNotice::ScanFailed),
         }
     }
     Ok(result)
