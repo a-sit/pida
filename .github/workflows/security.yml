@@ -43,7 +43,7 @@ jobs:
         run: |
           rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
           rustup default "$RUST_TOOLCHAIN"
-      - uses: taiki-e/install-action@1168f6810a3cb30a3514bf5756a3b7f0422c6df8 # v2.87.28
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-deny@${{ env.CARGO_DENY_VERSION }}
       - name: cargo deny check advisories
@@ -57,7 +57,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
       # Nur das Lockfile wird geprüft (kein npm ci). devDependencies (Vitest, jsdom …) laufen nur beim Bauen und
