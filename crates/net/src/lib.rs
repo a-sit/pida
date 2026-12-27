@@ -32,6 +32,7 @@ use std::sync::Once;
 use std::time::Duration;
 
 pub use url::Url;
+use zeroize::Zeroize;
 use zeroize::Zeroizing;
 
 pub use refresh::parse_refresh;
@@ -487,7 +488,8 @@ impl HttpClient {
     /// Führt einen Request aus. Redirects folgt nur ein Client, dessen [`Purpose::follows_redirects`]
     /// gilt; sonst kommt jede 3xx-Antwort unverändert zurück.
     ///
-    /// Ein GET, dessen Verbindung abreißt ([`NetError::ConnectionLost`]), wird einmal wiederholt: Nach
+    /// Ein GET, dessen Verbindung abreißt ([`NetError::ConnectionLost`]) oder ohne Antwort geschlossen wird
+    /// ([`NetError::NoResponse`]), wird einmal wiederholt: Nach
     /// einem App-Wechsel auf iOS/Android ist die Keep-Alive-Verbindung im Pool oft tot, ohne dass der
     /// Client es weiß. POST wird nie wiederholt (der Server könnte ihn schon verarbeitet haben).
     pub async fn execute(&self, request: Request) -> Result<Response> {
@@ -497,8 +499,8 @@ impl HttpClient {
             return self.execute_once(request).await;
         }
         match self.execute_once(request.clone()).await {
-            Err(NetError::ConnectionLost(reason)) => {
-                tracing::info!(%reason, "Verbindung abgerissen – GET wird einmal auf neuer Verbindung wiederholt");
+            Err(e @ (NetError::ConnectionLost(_) | NetError::NoResponse)) => {
+                tracing::info!(reason = %e, "Verbindung abgerissen – GET wird einmal auf neuer Verbindung wiederholt");
                 self.execute_once(request).await
             }
             result => result,
@@ -516,11 +518,17 @@ impl HttpClient {
         }
         builder = match request.body {
             Body::Empty => builder,
-            Body::Form(fields) => builder
-                .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded; charset=UTF-8")
-                .body(encode_form(&fields)),
-            Body::Multipart(parts) => {
+            Body::Form(mut fields) => {
+                let body = encode_form(&fields);
+                // Zugangsdaten nicht im freigegebenen Speicher stehen lassen (den Puffer des Requests verwaltet reqwest)
+                fields.iter_mut().for_each(|(_, v)| v.zeroize());
+                builder
+                    .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded; charset=UTF-8")
+                    .body(body)
+            }
+            Body::Multipart(mut parts) => {
                 let (content_type, data) = multipart::encode(&parts);
+                parts.iter_mut().for_each(|p| p.data.zeroize());
                 builder.header(reqwest::header::CONTENT_TYPE, content_type).body(data)
             }
             Body::Bytes { content_type, data } => {

@@ -22,6 +22,8 @@ pub(crate) struct DocData {
     pub src: Arc<SourcePdf>,
     pub report: DocReport,
     pub pages: Vec<PageInfo>,
+    /// SHA-256 der geladenen Bytes (Stapel: Ist die Datei noch die gesehene?)
+    pub sha256: Vec<u8>,
     renderer: Mutex<Option<Box<dyn Renderer>>>,
 }
 
@@ -40,7 +42,8 @@ impl DocData {
     pub(crate) fn new(id: DocId, path: PathBuf, src: Arc<SourcePdf>, report: DocReport) -> DocData {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let pages = src.pages().to_vec();
-        DocData { id, name, src, report, pages, renderer: Mutex::new(None) }
+        let sha256 = pida_cades::DigestAlg::Sha256.digest(src.bytes()).value;
+        DocData { id, name, src, report, pages, sha256, renderer: Mutex::new(None) }
     }
 
     /// Führt `f` mit dem (bei Bedarf geöffneten) Renderer aus.
@@ -184,6 +187,17 @@ pub(crate) fn load(
     }
     let warnings = report.findings.iter().filter(|f| f.warning).map(|f| f.code.clone()).collect();
     let data = Arc::new(DocData::new(id, path.to_path_buf(), Arc::new(src), report));
+    // Anzeige und Signatur müssen dieselben Seiten meinen (z. B. doppelt eingetragene Seite): sonst scheiterte erst die
+    // Selbstprüfung nach der Freigabe
+    if let Some(Ok(shown)) = renderer.map(|r| data.with_renderer(r, |r| r.page_count()))
+        && shown != data.pages.len()
+    {
+        tracing::warn!(shown, parsed = data.pages.len(), "Seitenzahl uneindeutig – Dokument abgelehnt");
+        return Err(WorkflowError::Rejected {
+            class: AcceptanceClass::K5Rejected,
+            code: "ng-document-rejected".into(),
+        });
+    }
     let placeholder = if placeholder_search { find_placeholder(&data, fields, renderer) } else { None };
     let qr_searched = placeholder_search && !fields;
     Ok(Loaded { data, placeholder, warnings, qr_searched })

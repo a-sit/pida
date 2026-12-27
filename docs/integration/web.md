@@ -84,8 +84,20 @@ A-Trust ab, etwa wenn jemand zwischen Anmeldung und Signatur länger braucht. Be
 `systemctl reload apache2` bzw. `httpd`); ein Paket-Update überschreibt eine angepasste Konfiguration nicht.
 
 Apache hängt die Adresse des Clients selbst an `X-Forwarded-For` an (`mod_proxy_http`); der Server nimmt daraus den
-letzten Eintrag für die Grenzen je Client. Dafür muss der Proxy auf derselben Maschine laufen (Verbindung über
-`127.0.0.1`) – sonst zählt die Adresse des Proxys.
+letzten Eintrag für die Grenzen je Client. Läuft der Proxy auf derselben Maschine (Verbindung über `127.0.0.1`), ist
+nichts einzustellen.
+
+**Proxy auf einem anderen Rechner:** seine IP-Adresse in `/etc/pida-web/pida-web.env` eintragen (mehrere durch Komma
+getrennt) und den Dienst neu starten:
+
+```sh
+PIDA_WEB_BIND=0.0.0.0:1442
+PIDA_WEB_TRUSTED_PROXY=192.0.2.10
+```
+
+Ohne die Angabe zählen alle Benutzer als ein Client und teilen sich die Grenzen; der Server schreibt dann einmal eine
+Warnung mit der Adresse des Proxys ins Protokoll. Den Port 1442 in der Firewall nur für den Proxy öffnen: Er ist
+unverschlüsselt.
 
 ### Was der Server tut
 
@@ -98,8 +110,10 @@ letzten Eintrag für die Grenzen je Client. Dafür muss der Proxy auf derselben 
 | `GET /api/sl/sessions/<id>/response` | Long-Poll der Seite (25 s) |
 | `POST /api/sl/sessions/<id>/command`, `…/finish`, `…/abort` | nächster Befehl bzw. Ende der Kette |
 
-Sitzungen leben höchstens 30 Minuten, höchstens 2000 gleichzeitig; je Client (IP-Adresse) höchstens 200 offene
-und 60 neue pro Minute (sonst `429`). Weitergegeben werden nur
+Sitzungen leben höchstens 30 Minuten, höchstens 2000 gleichzeitig; je Client (IPv4-Adresse bzw. IPv6-Netz /64) höchstens 200 offene
+und 60 neue pro Minute (sonst `429`). Einen Befehl nimmt der Server nur an, wenn A-Trust darauf wartet, und je Sitzung
+nur einen zugleich; alle Anfragen zusammen belegen höchstens 512 MB, ein Client höchstens 224 MB davon (sonst `503`), der Dienst höchstens 1 GB
+(`MemoryMax`). Weitergegeben werden nur
 `InfoboxReadRequest` und `CreateCMSSignatureRequest` im SL-Namespace; alle `/api/`-Antworten tragen
 `Content-Security-Policy: sandbox`. Die Oberfläche selbst kommt mit einer Inhaltsrichtlinie: Skripte und
 WebAssembly nur von der eigenen Adresse, Rahmen und Formularziele nur A-Trust (`*.a-trust.at`,

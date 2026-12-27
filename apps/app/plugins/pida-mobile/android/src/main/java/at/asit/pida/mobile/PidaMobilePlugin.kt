@@ -260,7 +260,9 @@ class PidaMobilePlugin(private val activity: Activity) : Plugin(activity) {
         background(invoke) {
             try {
                 val out = app.contentResolver.openOutputStream(target, "wt") ?: throw CodedException("export-failed")
-                out.use { o -> source.inputStream().use { i -> copyLimited(i, o) } }
+                // vollständig: Die Eingangsgrenze gilt nicht für das Ergebnis (Signatur kommt dazu)
+                val copied = out.use { o -> source.inputStream().use { i -> i.copyTo(o) } }
+                if (copied != source.length()) throw CodedException("export-failed")
             } catch (e: Exception) {
                 // halb geschriebenes Dokument entfernen
                 try {

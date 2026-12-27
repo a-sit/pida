@@ -335,7 +335,7 @@ impl SignedPdf {
         checked.push(I5Reparse);
 
         // I6: Whitelist
-        crate::check::allowed_changes(src, &new, &self.meta)?;
+        crate::check::allowed_changes(src, &new, &self.meta.prepared)?;
         checked.push(I6AllowedChanges);
 
         Ok(CheckReport { checked, prior, warnings })

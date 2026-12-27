@@ -5,7 +5,7 @@
 //! Epoche verworfen.
 
 use pida_fs::PathExt as _;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -81,6 +81,8 @@ pub(crate) enum Msg {
         doc: DocId,
         result: Result<pida_workflow::DocSummary, WorkflowError>,
         thumb: Option<Arc<[u8]>>,
+        /// SHA-256 der Eingabe, wie sie die Übersicht zeigt
+        sha256: Option<Vec<u8>>,
     },
     /// Update-Prüfung fertig („Über PIDA“, ADR 0004 Nachtrag 21; Generation, Anlass, Releases bzw. Grund)
     UpdateChecked {
@@ -539,6 +541,9 @@ pub(crate) struct CoreTask {
     batch_overview: bool,
     /// Voranalyse der Stapeleinträge (nacheinander)
     preanalysis: crate::batch::Preanalysis,
+    /// SHA-256 der Dokumente, wie sie zuletzt zu sehen waren (Übersicht bzw. Arbeitsbereich): Der Stapellauf
+    /// liest die Datei neu und signiert nur diesen Inhalt
+    seen: HashMap<DocId, Vec<u8>>,
     /// gecachte Abfragen der Projektion (Zieldateien, Ordner, gemerkte Passwörter, Zertifikats-Cache)
     pub(crate) probe: crate::batch::ProbeCache,
     /// Einstellungen „sofort wirksam“ (ADR 0004 §3.11)
@@ -639,6 +644,7 @@ impl CoreTask {
             ws,
             batch_overview,
             preanalysis: crate::batch::Preanalysis::default(),
+            seen: HashMap::new(),
             probe: crate::batch::ProbeCache::default(),
             apply_state: ApplyState::default(),
             block_requested: 0,
@@ -1013,6 +1019,7 @@ impl CoreTask {
         self.request_layout();
         self.pump_preanalysis();
         self.prune_thumbnails();
+        self.prune_seen();
         self.refresh_recent_exists(false);
         self.refresh_keystore_info();
         self.sync_update_setting();
@@ -1041,23 +1048,30 @@ impl CoreTask {
             Some(output) if !input.path.fs_is_file() => output,
             _ => input.path.clone(),
         };
+        let is_input = path == input.path;
         let shared = self.shared.clone();
         let snap = self.snapshot();
         let search_qr = self.ctx.placeholder_search && !self.ctx.placeholder_fields;
         crate::rt::spawn_blocking(move || {
             let mark =
                 |data: &DocData, fields: &mut [EmptyFieldCandidate]| mark_auto_fields(&shared, &snap, data, fields);
-            let (result, thumb) = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let (result, thumb, sha256) = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 crate::batch::preanalyze(doc, &path, shared.engine.as_ref(), search_qr, shared.render.as_deref(), &mark)
             })) {
                 Ok(r) => r,
                 Err(_) => {
                     tracing::error!("Voranalyse abgebrochen (Programmfehler)");
-                    (Err(WorkflowError::Unexpected("Voranalyse".into())), None)
+                    (Err(WorkflowError::Unexpected("Voranalyse".into())), None, None)
                 }
             };
-            shared.send(Msg::Preanalyzed { doc, result, thumb });
+            shared.send(Msg::Preanalyzed { doc, result, thumb, sha256: sha256.filter(|_| is_input) });
         });
+    }
+
+    /// Prüfsummen nur für Dokumente der Warteschlange behalten.
+    fn prune_seen(&mut self) {
+        let queue = self.state.queue();
+        self.seen.retain(|doc, _| queue.is_some_and(|q| q.find(*doc).is_some()));
     }
 
     /// Miniaturen nur für Einträge des Stapels behalten.
@@ -1178,10 +1192,14 @@ impl CoreTask {
             Msg::UpdateDownloaded { generation, version, target, result } => {
                 self.on_update_downloaded(generation, &version, target, result);
             }
-            Msg::Preanalyzed { doc, result, thumb } => {
+            Msg::Preanalyzed { doc, result, thumb, sha256 } => {
                 self.preanalysis.finished(doc);
                 let known = self.state.queue().and_then(|q| q.batch.as_ref()).is_some_and(|b| b.item(doc).is_some());
                 if known {
+                    // was im Arbeitsbereich zu sehen war, geht der Voranalyse vor
+                    if let Some(sha256) = sha256 {
+                        self.seen.entry(doc).or_insert(sha256);
+                    }
                     if let Some(png) = thumb {
                         lock(&self.shared.thumbs).insert(doc, png);
                     }
@@ -1213,6 +1231,18 @@ impl CoreTask {
             for w in &loaded.warnings {
                 self.notify(w, BTreeMap::new());
             }
+        }
+        let mut event = event;
+        if matches!(self.state, State::BatchSigning { .. }) {
+            // seit der Anzeige geändert (Synchronisierung, anderes Programm): nicht ungesehen signieren
+            if self.seen.get(&id).is_some_and(|seen| *seen != loaded.data.sha256)
+                && let Event::Analyzed { warnings, .. } = &mut event
+            {
+                tracing::warn!("Dokument im Stapel seit der Anzeige geändert – nicht signiert");
+                warnings.push(pida_workflow::MSG_DOCUMENT_CHANGED.to_owned());
+            }
+        } else {
+            self.seen.insert(id, loaded.data.sha256.clone());
         }
         self.shared.docs.insert(loaded.data.clone());
         if loaded.qr_searched {
@@ -2088,7 +2118,11 @@ impl CoreTask {
                 Err(e) => return Event::SigningFailed(pades_error(&e)),
             };
             if let Some(job) = &persist {
-                job.save(&data, prepared.as_ref(), &position);
+                // unter der Sperre: Ein Abbruch erhöht zuerst die Epoche und löscht danach – so bleibt nichts liegen
+                let slot = lock(&shared.sign);
+                if slot.epoch == epoch {
+                    job.save(&data, prepared.as_ref(), &position);
+                }
             }
             store_prepared(&shared, epoch, prepared, cms_profile)
         });
@@ -2413,7 +2447,10 @@ impl CoreTask {
                 p.insert("path".into(), backup.display().to_string());
                 self.notify("ng-config-reset-done", p);
             }
-            Err(e) => tracing::warn!(id = e.message_id(), "Zurücksetzen fehlgeschlagen"),
+            Err(e) => {
+                tracing::warn!(id = e.message_id(), "Zurücksetzen fehlgeschlagen");
+                self.notify("ng-config-reset-failed", BTreeMap::new());
+            }
         }
         let mut overlay = self.cfg.overlay.clone();
         overlay.config_file = None;

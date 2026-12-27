@@ -105,9 +105,11 @@ fn walk(
         node.get(b"Type").ok().and_then(|t| t.as_name().ok()).is_some_and(|t| t != b"Page" && t != b"Pages");
     let is_page = node.has_type(b"Page") || (kids.is_none() && !node.has_type(b"Pages") && !foreign_type);
     if is_page {
-        let media_box = inh.media_box.unwrap_or(LETTER);
-        let crop_box = inh.crop_box.map(|c| intersect(c, media_box)).unwrap_or(media_box);
-        let rotation = inh.rotate.and_then(Rotation::from_degrees).unwrap_or_default();
+        // Leere Boxen und krumme Drehungen wie PDFium, das die Seite anzeigt: Sonst läge der Block woanders als gezeigt
+        let filled = |r: &Rect| r.width() > 0.0 && r.height() > 0.0;
+        let media_box = inh.media_box.filter(filled).unwrap_or(LETTER);
+        let crop_box = inh.crop_box.filter(filled).map(|c| intersect(c, media_box)).unwrap_or(media_box);
+        let rotation = inh.rotate.and_then(|d| Rotation::from_degrees(d / 90 * 90)).unwrap_or_default();
         let user_unit = node.get(b"UserUnit").ok().and_then(|o| number(doc, o)).filter(|u| *u > 0.0).unwrap_or(1.0);
         let annots_indirect = match node.get(b"Annots") {
             Ok(Object::Reference(aid)) if matches!(doc.get_object(*aid), Ok(Object::Array(_))) => Some(*aid),

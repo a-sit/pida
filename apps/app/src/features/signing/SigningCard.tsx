@@ -640,7 +640,7 @@ function LoginPane({ request, data, onCancel }: { request: number; data: Extract
     // Vorabprüfung wie MobileBKUEnterNumberComposite (Passwort 5–200 Zeichen); der Kern prüft erneut.
     const u = user.trim();
     const eu = u ? null : t.t('ng-ui-username-required');
-    const ep = pw.length < 5 ? t.t('exception-PasswordTooShort') : pw.length > 200 ? t.t('exception-PasswordTooLong') : null;
+    const ep = pw.length < 5 ? t.t('ng-ui-problem-password-too-short') : pw.length > 200 ? t.t('ng-ui-problem-password-too-long') : null;
     setErrUser(eu);
     setErrPw(ep);
     if (eu || ep) return;
@@ -781,7 +781,7 @@ function QrPane({ request, data, onCancel }: { request: number; data: Extract<Na
         </div>
       </div>
       {data.timeout_secs ? <LowTimeNotice key={`low-${request}`} request={request} reference={data.reference_value} total={data.timeout_secs} /> : null}
-      <ProblemLine ctx={data.ctx} local={data.image ? null : t.t('error-FailedToLoadQRCode')} />
+      <ProblemLine ctx={data.ctx} local={data.image ? null : t.t('ng-ui-problem-qr-failed')} />
       <Alternatives ctx={data.ctx} send={send} sent={sent} />
       <div className="step-actions">
         <CancelButton onCancel={onCancel} />
@@ -804,9 +804,9 @@ function SmsPane({ request, data, onCancel }: { request: number; data: Extract<N
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (sent) return;
-    if (trimmed.length === 0) return setErr(t.t('error-NoTan'));
+    if (trimmed.length === 0) return setErr(t.t('ng-ui-problem-tan-missing'));
     if (data.reference_value.startsWith(trimmed)) return setErr(t.t('ng-ui-sc-sms-err-ref'));
-    if (trimmed.length > 6) return setErr(t.t('error-TanTooLong'));
+    if (trimmed.length > 6) return setErr(t.t('ng-ui-problem-tan-too-long'));
     setErr(null);
     send({ kind: 'tan', tan: trimmed });
     setTan('');

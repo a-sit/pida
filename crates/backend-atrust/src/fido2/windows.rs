@@ -110,7 +110,7 @@ const UV_DISCOURAGED: Dword = 3;
 const NTE_USER_CANCELLED: Hresult = 0x8009_0036_u32 as Hresult;
 const NTE_NOT_FOUND: Hresult = 0x8009_0011_u32 as Hresult;
 const HRESULT_ERROR_CANCELLED: Hresult = 0x8007_04C7_u32 as Hresult;
-const NTE_TOKEN_TIMEOUT: Hresult = 0x8009_0035_u32 as Hresult;
+const NTE_DEVICE_NOT_FOUND: Hresult = 0x8009_0035_u32 as Hresult;
 
 // nur beim Laden der DLL (`cfg(windows)`) gebraucht; die übrigen Signaturen stehen in `Api`
 #[cfg(windows)]
@@ -260,7 +260,7 @@ fn map_hresult(api: &Api, hr: Hresult) -> Fido2Error {
     match hr {
         NTE_USER_CANCELLED | HRESULT_ERROR_CANCELLED => Fido2Error::Cancelled,
         NTE_NOT_FOUND => Fido2Error::Device("Kein passender Sicherheitsschlüssel für ID Austria gefunden".into()),
-        NTE_TOKEN_TIMEOUT => Fido2Error::Device("Zeitüberschreitung am Sicherheitsschlüssel".into()),
+        NTE_DEVICE_NOT_FOUND => Fido2Error::Device("Kein Sicherheitsschlüssel gefunden".into()),
         _ => {
             let name = api.error_name.map(|f| {
                 // SAFETY: liefert einen statischen, NUL-terminierten String der DLL.

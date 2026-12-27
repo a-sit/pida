@@ -53,9 +53,6 @@
   background: var(--c-accent-soft);
   transform: scale(1.006);
 }
-.drop-inner-compact {
-  padding: var(--sp-10) var(--sp-6);
-}
 .drop-icon {
   display: grid;
   place-items: center;
@@ -84,12 +81,6 @@
 .drop-hint {
   color: var(--c-text-2);
   margin-bottom: var(--sp-2);
-}
-.drop-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--sp-2);
 }
 .drop-hint-below {
   max-width: 52ch;
@@ -122,10 +113,6 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-.start-sample {
-  justify-self: start;
-  margin-top: var(--sp-2);
 }
 .start-side {
   display: grid;
@@ -198,9 +185,6 @@
 .start-view.is-single {
   grid-template-columns: minmax(0, 1fr);
   max-width: 820px;
-}
-.start-mobile-hint {
-  max-width: 46ch;
 }
 
 /* ------------------------------------------------------------ Responsiv */

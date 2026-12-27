@@ -1409,6 +1409,79 @@ async fn overwrite_never_replaces_a_result_of_the_same_batch() {
     assert_ne!(std::fs::read(&paths[0]).unwrap(), std::fs::read(&paths[1]).unwrap());
 }
 
+/// „Überschreiben“ trifft nie ein Original: `a.pdf` und `a_signed.pdf` im selben Stapel, neben der Quelle gespeichert.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn overwrite_never_replaces_an_input_of_the_batch() {
+    let fx = Fixture::new();
+    let dir = fx.dir("ordner");
+    let one = copy_pdf(PDF, &dir, "a.pdf");
+    let two = copy_pdf(TEXT_PDF, &dir, "a_signed.pdf");
+    let (original_one, original_two) = (std::fs::read(&one).unwrap(), std::fs::read(&two).unwrap());
+    let core = start(&fx, keystore_overlay(vec![one.clone(), two.clone()], &dir), fake(None)).unwrap();
+    let v = overview_ready(&core, 2).await;
+    start_batch(&core, &v, BackendId::Keystore, ExistingPolicy::Overwrite, None);
+    let v = summary(&core).await;
+    assert_eq!(batch(&v).summary.as_ref().unwrap().signed, 2);
+    assert_eq!(std::fs::read(&one).unwrap(), original_one);
+    assert_eq!(std::fs::read(&two).unwrap(), original_two, "Original des zweiten Dokuments bleibt");
+    assert!(std::fs::read(dir.join("a_signed (2).pdf")).unwrap().starts_with(&original_one));
+    assert!(std::fs::read(dir.join("a_signed_signed.pdf")).unwrap().starts_with(&original_two));
+}
+
+/// Leerer Dateizusatz mit „Überschreiben“: das eigene Original bleibt.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn overwrite_with_an_empty_postfix_keeps_the_original() {
+    let fx = Fixture::new();
+    fx.write_settings("[output]\npostfix = \"\"\n");
+    let dir = fx.dir("ordner");
+    let one = copy_pdf(PDF, &dir, "a.pdf");
+    let two = copy_pdf(TEXT_PDF, &dir, "b.pdf");
+    let original = std::fs::read(&one).unwrap();
+    let core = start(&fx, keystore_overlay(vec![one.clone(), two], &dir), fake(None)).unwrap();
+    let v = overview_ready(&core, 2).await;
+    start_batch(&core, &v, BackendId::Keystore, ExistingPolicy::Overwrite, None);
+    summary(&core).await;
+    assert_eq!(std::fs::read(&one).unwrap(), original);
+    assert!(dir.join("a (2).pdf").is_file());
+}
+
+/// Nach der Anzeige geänderte Datei: nicht ungesehen signieren, sondern „Bitte prüfen“; nach dem Ansehen schon.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_file_changed_after_the_overview_is_not_signed_unseen() {
+    let fx = Fixture::new();
+    let (dir, out) = (fx.dir("ordner"), fx.dir("out"));
+    let one = copy_pdf(PDF, &dir, "a.pdf");
+    let two = copy_pdf(PDF, &dir, "b.pdf");
+    let core = start(&fx, keystore_overlay(vec![one, two.clone()], &out), fake(None)).unwrap();
+    let v = overview_ready(&core, 2).await;
+    copy_pdf(TEXT_PDF, &dir, "b.pdf");
+    start_batch(&core, &v, BackendId::Keystore, ExistingPolicy::KeepBoth, None);
+    let v = summary(&core).await;
+    assert_eq!(batch(&v).summary.as_ref().unwrap().signed, 1);
+    assert_eq!(
+        item_status(&v, "b.pdf"),
+        BatchItemStatusView::NeedsReview { codes: vec!["ng-document-changed".into()] }
+    );
+    assert!(!out.join("b_signed.pdf").exists());
+
+    // ansehen, zurück, erneut starten
+    let b = batch(&v).items.iter().find(|i| i.name == "b.pdf").unwrap().doc;
+    core.dispatch(UiEvent::OpenBatchItem { doc: b });
+    wait_for(&core, "Arbeitsbereich", |v| v.document.as_ref().is_some_and(|d| d.doc.name == "b.pdf")).await;
+    core.dispatch(UiEvent::BackToBatch);
+    let v = wait_for(&core, "wieder bereit", |v| {
+        v.batch.is_some()
+            && matches!(item_status(v, "b.pdf"), BatchItemStatusView::Ready | BatchItemStatusView::Positioned)
+    })
+    .await;
+    start_batch(&core, &v, BackendId::Keystore, ExistingPolicy::KeepBoth, None);
+    wait_for(&core, "signiert", |v| {
+        v.batch.is_some() && matches!(item_status(v, "b.pdf"), BatchItemStatusView::Signed { .. })
+    })
+    .await;
+    assert!(std::fs::read(out.join("b_signed.pdf")).unwrap().starts_with(&std::fs::read(&two).unwrap()));
+}
+
 /// „Abbrechen“ in einer Meldung im Lauf: nur eine A-Trust-Fehlerseite gilt als Ablehnung (Pause des Dokuments,
 /// Zugangsdaten bleiben); jede andere Meldung (HTTP, Proxy, Keystore …) ist ein eigener Abbruch – wie „Stapel
 /// abbrechen“ (F-72), nie „in der App abgelehnt“ (ADR 0004 §3.6, §3.8).

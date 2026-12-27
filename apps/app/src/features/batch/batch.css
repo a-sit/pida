@@ -325,3 +325,14 @@ button.batch-card-main[data-disabled] {
   border-top: 1px solid var(--c-border);
   background: var(--c-surface);
 }
+
+/* „Vor dem Signieren prüfen“ im Stapel: je Dokument, wo die Signatur hinkommt */
+.batch-start-check {
+  display: grid;
+  gap: var(--sp-1);
+  max-height: 30vh;
+  margin: 0;
+  padding-left: 1.2em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}

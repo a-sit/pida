@@ -641,6 +641,8 @@ ng-ui-batch-start-folder-pick = Ordner wählen …
 ng-ui-batch-start-folder-change = Anderen Ordner wählen …
 ng-ui-batch-start-folder-dialog = Ordner für die signierten Dokumente
 ng-ui-batch-start-existing = Wenn es die Zieldatei schon gibt
+ng-ui-batch-start-check = Wo die Signaturen hinkommen
+ng-ui-batch-start-check-hint = Ob eine Signatur Inhalt überdeckt, sehen Sie, wenn Sie das Dokument einzeln öffnen.
 ng-ui-batch-start-existing-count =
     { $n ->
         [one] Für ein Dokument gibt es die Zieldatei schon.

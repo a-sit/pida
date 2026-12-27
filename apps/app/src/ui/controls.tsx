@@ -21,7 +21,6 @@ import {
   RadioGroup,
   Switch,
   Text,
-  TextArea,
   TextField,
   Tooltip,
   TooltipTrigger,
@@ -220,32 +219,6 @@ export function TextInput({
       <div className="field-alert" role="alert">
         <FieldError className="field-error">{error}</FieldError>
       </div>
-    </TextField>
-  );
-}
-
-export function TextAreaInput({
-  label,
-  description,
-  value,
-  onChange,
-  rows = 4,
-}: {
-  label: string;
-  description?: ReactNode;
-  value: string;
-  onChange: (v: string) => void;
-  rows?: number;
-}) {
-  return (
-    <TextField className="field" value={value} onChange={onChange}>
-      <Label className="field-label">{label}</Label>
-      <TextArea className="input textarea" rows={rows} />
-      {description ? (
-        <Text slot="description" className="field-hint">
-          {description}
-        </Text>
-      ) : null}
     </TextField>
   );
 }
@@ -481,14 +454,3 @@ export function AccessButton({
   );
 }
 
-/** Kopf eines Schritts der bisherigen Oberfläche (h1, fokussierbar; Rückfall-Ansichten). */
-export function ScreenHeading({ children, subtitle }: { children: ReactNode; subtitle?: ReactNode }) {
-  return (
-    <header className="screen-header">
-      <h1 id="screen-heading" tabIndex={-1} className="screen-title">
-        {children}
-      </h1>
-      {subtitle ? <p className="screen-subtitle">{subtitle}</p> : null}
-    </header>
-  );
-}

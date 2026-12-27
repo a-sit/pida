@@ -160,6 +160,10 @@ async fn connection_closed_without_response() {
     let client = HttpClient::new(&direct(), Purpose::AtrustPoll).unwrap();
     let err = client.get(&server.url("/"), &[]).await.unwrap_err();
     assert!(matches!(err, NetError::NoResponse), "{err:?}");
+    assert_eq!(server.requests().len(), 2, "GET einmal wiederholt");
+    let err = client.post_form(&server.url("/"), &[]).await.unwrap_err();
+    assert!(matches!(err, NetError::NoResponse), "{err:?}");
+    assert_eq!(server.requests().len(), 3, "POST nie wiederholt");
 }
 
 #[tokio::test]

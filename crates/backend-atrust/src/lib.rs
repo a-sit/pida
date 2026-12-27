@@ -43,7 +43,7 @@
 //! **Ein Dokument je Aufruf** (`BackendSession::sign_one`, ADR 0004 §3.8; Arbeitsbereich und Stapel): HTTP
 //! 407/413/sonstige ohne eigene Meldung als spezifischer Fehler; weder der Job-Abbruch („Dokument
 //! überspringen“) noch SL 6000/6001 löschen die Zugangsdaten der Sitzung (§8 F10) – gelöscht werden sie
-//! bei `cancel`, nach einer A-Trust-Fehlerseite, nach abgelehnter Anmeldung, nach einer beendeten Sitzung
+//! beim Abwählen von „Merken“, nach einer A-Trust-Fehlerseite, nach abgelehnter Anmeldung, nach einer beendeten Sitzung
 //! vor bestätigter Anmeldung (Nachtrag 19) und beim Abbruch in der QR-/App-Maske.
 //!
 //! Ownership: Paket **D**.
@@ -275,7 +275,7 @@ impl AtrustNativeBackend {
         Self { config, remembered: Arc::new(Mutex::new(initial)) }
     }
 
-    /// Vergisst gemerkte Credentials (Abwählen von „Merken“, Fehlerseite, Nutzerabbruch).
+    /// Vergisst gemerkte Credentials (Abwählen von „Merken“).
     pub fn forget_credentials(&self) {
         *self.remembered.lock().expect("poisoned") = Credentials::default();
     }

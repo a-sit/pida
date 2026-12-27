@@ -17,7 +17,7 @@
 import type { AppInfo, Bridge, FileDragEvent, LicenseKind } from './bridge';
 import { blockPreviewPath, qrPlaceholderPath, tileScale } from './bridge';
 import type { DocId, UiEvent, ViewState } from './types';
-import { connectEmbed, embedCaller } from './embed';
+import { connectEmbed, currentIsHandedOver } from './embed';
 import { createSlTransport } from './ida-overlay';
 import { setWebProfile } from './web-profile';
 import { zipStored } from './zip';
@@ -60,6 +60,23 @@ interface EmscriptenPdfium {
 
 /** Leeres Bild, solange eine Kachel (noch) nicht gerendert werden kann. */
 const EMPTY_PNG = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+
+/**
+ * Kein Bild: Der Browser meldet einen Ladefehler, und der Arbeitsbereich zeigt „Seite kann nicht dargestellt werden“
+ * statt einer scheinbar leeren Seite.
+ */
+const BROKEN_IMAGE = 'data:,';
+
+/** Ginge beim Schließen der Seite etwas verloren: laufende Signatur oder ein noch nicht abgeholtes Ergebnis? */
+export function leavingLosesWork(view: ViewState, delivered: ReadonlySet<string>): boolean {
+  if (view.step.step === 'signing') return true;
+  const paths = [
+    view.step.step === 'output' ? view.step.result.path : null,
+    ...(view.batch?.items ?? []).map((i) => (i.status.state === 'signed' ? i.status.path : null)),
+    ...view.done.map((d) => (d.result.kind === 'signed' ? d.result.output.path : null)),
+  ];
+  return paths.some((p) => p !== null && !delivered.has(p));
+}
 
 function loadPdfium(base: string): Promise<EmscriptenPdfium> {
   return new Promise((resolve, reject) => {
@@ -108,11 +125,24 @@ export async function createWebBridge(): Promise<Bridge> {
   const shell = (kind: string, value: string) => {
     if (kind === 'url') {
       window.open(value, '_blank', 'noopener,noreferrer');
-    } else if (value.startsWith('/pida/') && embedCaller() === null) {
-      // Übergabe aus einer fremden Seite (`embed.ts`): Das Ergebnis geht dorthin zurück, kein zusätzlicher Download
-      download(baseName(value), pkg.read_file(value));
+    } else if (value.startsWith('/pida/') && (downloadAsked || !currentIsHandedOver())) {
+      // Übergabe aus einer fremden Seite (`embed.ts`): Das Ergebnis geht dorthin zurück, kein zusätzlicher Download –
+      // außer auf Klick; eigene Dokumente des Benutzers kommen immer als Download
+      downloadAsked = false;
+      saveResult(value);
     }
   };
+  let downloadAsked = false;
+  /** Ergebnisse, die heruntergeladen bzw. an die aufrufende Seite zurückgegeben sind */
+  const delivered = new Set<string>();
+  const saveResult = (path: string) => {
+    download(baseName(path), pkg.read_file(path));
+    delivered.add(path);
+  };
+  // Ergebnisse gibt es nur im Speicher dieser Seite: vor dem Schließen warnen, solange signiert wird oder eines fehlt
+  window.addEventListener('beforeunload', (e) => {
+    if (current && leavingLosesWork(current, delivered)) e.preventDefault();
+  });
   let embed: ((view: ViewState) => void) | null = null;
   // `?lang=de|en` (z. B. von `pida.js`, Option `locale`) geht der Sprache des Browsers vor
   const lang = new URLSearchParams(window.location.search).get('lang');
@@ -127,7 +157,9 @@ export async function createWebBridge(): Promise<Bridge> {
     () => {
       // wie das × der Signierkarte: Stapel abbrechen bzw. Signieren beenden
       const step = current?.step;
-      const batch = step?.step === 'signing' && !!step.progress?.batch;
+      // außerhalb des Signierens schlösse „cancel“ das offene Dokument
+      if (step?.step !== 'signing') return;
+      const batch = !!step.progress?.batch;
       core.dispatch(JSON.stringify({ type: batch ? 'abort_batch' : 'cancel' }));
     },
   ), testKeystore);
@@ -135,13 +167,16 @@ export async function createWebBridge(): Promise<Bridge> {
   // Übergabe aus einer fremden Seite über `pida.js` (nur wenn PIDA so geöffnet wurde)
   embed = connectEmbed({
     putFile: (name, bytes) => pkg.put_file(name, bytes),
-    readFile: (path) => pkg.read_file(path),
+    readFile: (path) => {
+      delivered.add(path);
+      return pkg.read_file(path);
+    },
     open: (paths) => core.dispatch(JSON.stringify({ type: 'open_files', paths })),
     version: pkg.version(),
   });
 
   const images = new Map<string, string>();
-  const image = (key: string, render: () => Uint8Array<ArrayBuffer>, type = 'image/png'): string => {
+  const image = (key: string, render: () => Uint8Array<ArrayBuffer>, type = 'image/png', failed = EMPTY_PNG): string => {
     const hit = images.get(key);
     if (hit) return hit;
     try {
@@ -154,7 +189,7 @@ export async function createWebBridge(): Promise<Bridge> {
       }
       return url;
     } catch {
-      return EMPTY_PNG;
+      return failed;
     }
   };
 
@@ -196,6 +231,7 @@ export async function createWebBridge(): Promise<Bridge> {
     view: async () => current ?? (JSON.parse(core.view()) as ViewState),
     async dispatch(event: UiEvent) {
       try {
+        if (event.type === 'open_result') downloadAsked = true;
         core.dispatch(JSON.stringify(event));
       } catch (e) {
         throw new Error(e instanceof Error ? e.message : 'ng-ui-bridge-error');
@@ -207,7 +243,7 @@ export async function createWebBridge(): Promise<Bridge> {
     },
     pageTileUrl: (doc, page, scale) => {
       const s = tileScale(scale);
-      return image(`page/${doc}/${page}/${s}`, () => core.page_tile(BigInt(doc), page, s));
+      return image(`page/${doc}/${page}/${s}`, () => core.page_tile(BigInt(doc), page, s), 'image/png', BROKEN_IMAGE);
     },
     blockPreviewUrl: (scale, revision) => image(blockPreviewPath(scale, revision), () => core.block_preview(tileScale(scale))),
     thumbUrl: (doc) => image(`thumb/${doc}/${current?.batch?.items.length ?? 0}`, () => core.thumbnail(BigInt(doc))),
@@ -282,11 +318,12 @@ export async function createWebBridge(): Promise<Bridge> {
         const files = batch.items.flatMap((i) => (i.status.state === 'signed' ? [i.status.path] : []));
         if (files.length === 0) throw new Error('ng-ui-open-failed');
         download(BATCH_ZIP, zipStored(files.map((p) => ({ name: baseName(p), data: pkg.read_file(p) }))));
+        for (const p of files) delivered.add(p);
         return;
       }
       const path = outputPath(current, doc);
       if (!path) throw new Error('ng-ui-open-failed');
-      download(baseName(path), pkg.read_file(path));
+      saveResult(path);
     },
     async openLogDir() {
       throw new Error('ng-ui-open-failed');

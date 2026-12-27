@@ -38,6 +38,7 @@ import { cardMode, errorInCard, SigningCard } from '../features/signing';
 import { StackSwitcher, stackDocOpen, stackInfo } from '../features/stack';
 import { ParkedJoinDialog, StartView, type JoinRequest } from '../features/start';
 import { ErrorCard, FinishedCard, LoadingCard, StartingCard, WarningCard, Workspace } from '../features/workspace';
+import { afterPendingInput } from '../features/workspace/pendingInput';
 import { translator } from '../i18n/catalog';
 import { accessKeyFromEvent, trackAltKey, triggerAccessKey } from '../ui/AccessKeys';
 import { Toasts } from '../ui/Toasts';
@@ -573,7 +574,7 @@ export function App({
   // „Alle signieren“ aus dem Umschalter: in die Kartenansicht ohne offenes Dokument und dort starten, sobald sie es
   // freigibt – der Wunsch gilt nur kurz und verfällt, wenn sie es nicht tut (kein Dokument signierbar)
   const pendingSignAll = useRef(0);
-  const signAllFromStack = useCallback(() => {
+  const signAllNow = useCallback(() => {
     setOverlay(null);
     // ein eben erst beantwortetes „PDF hinzufügen“ (nur Duplikate: der Kern blieb im Dokument) verdeckt nichts mehr
     addIntent.current = null;
@@ -587,6 +588,7 @@ export function App({
       if (!ok && pendingSignAll.current === stamp) pendingSignAll.current = 0;
     });
   }, [dispatch]);
+  const signAllFromStack = useCallback(() => afterPendingInput(signAllNow), [signAllNow]);
   const canStartBatch = main === 'batch' && current.actions.start_batch;
   useEffect(() => {
     if (!canStartBatch || pendingSignAll.current === 0) return;

@@ -28,7 +28,6 @@ run = [
     "dep:pida-backend-api",
     "dep:tokio",
     "dep:tracing",
-    "dep:tracing-subscriber",
     "dep:serde_json",
     "dep:rpassword",
     "notices",
@@ -49,7 +48,6 @@ pida-workflow = { workspace = true, optional = true }
 pida-backend-api = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "signal"], optional = true }
 tracing = { workspace = true, optional = true }
-tracing-subscriber = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 # Verdeckte Eingabe von Passwort/TAN im Terminal (Unix: termios, Windows: Console-API). Apache-2.0.
 rpassword = { workspace = true, optional = true }

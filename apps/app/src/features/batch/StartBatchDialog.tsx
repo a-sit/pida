@@ -15,7 +15,8 @@ import { IconClock, IconFolder } from '../../ui/Icons';
 import { PrivacyNote } from '../settings';
 import { signerName, SignerGlyph } from '../workspace/signers';
 import { batchFlow, skipDescMsg } from './flow';
-import { estimateText, isSignable } from './texts';
+import { accessibilityOf } from '../accessibility';
+import { estimateText, isSignable, positionDetail } from './texts';
 
 /** „Vertrag_signed.pdf“ → „Vertrag_signed (2).pdf“ (nur Beispieltext; die Nummer vergibt der Kern). */
 function numbered(name: string): string {
@@ -93,6 +94,21 @@ export function StartBatchDialog({ batch, backend, onClose }: { batch: BatchView
                 { value: 'skip', label: t.t('ng-ui-batch-start-skip'), description: t.t(skipDescMsg(batchFlow(view, backend)), { n: existing.length }) },
               ]}
             />
+          </section>
+        ) : null}
+        {accessibilityOf(view).check_before_sign ? (
+          <section className="batch-start-section" aria-labelledby="batch-start-check">
+            <h3 className="batch-start-heading" id="batch-start-check">
+              {t.t('ng-ui-batch-start-check')}
+            </h3>
+            <ul className="batch-start-check">
+              {signable.map((i) => (
+                <li key={i.doc}>
+                  <strong>{i.name}</strong>: {positionDetail(t, i)}
+                </li>
+              ))}
+            </ul>
+            <p className="batch-start-text">{t.t('ng-ui-batch-start-check-hint')}</p>
           </section>
         ) : null}
         {leaves ? <PrivacyNote count={signable.length} /> : null}

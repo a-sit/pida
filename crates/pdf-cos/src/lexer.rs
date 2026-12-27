@@ -639,8 +639,6 @@ pub(crate) fn parse_indirect_object(
     Some(IndirectObject { id, object, end })
 }
 
-/// Sammelt die Originalschreibweise aller Reals des Objekts ab `pos` mit ihrem Pfad
-/// (Dictionary-Schlüssel bzw. Array-Index; Struktur wie [`Lexer::parse_object`]).
 /// `text` ist eine Zahl nach ISO 32000-1 §7.3.3 (`[+-]?(Ziffern[.Ziffern]|.Ziffern)`), die jeder
 /// Leser als genau einen Wert `v` liest.
 fn is_plain_real(text: &[u8], v: f32) -> bool {

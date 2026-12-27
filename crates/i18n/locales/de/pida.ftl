@@ -32,6 +32,7 @@ ng-config-error-secret = Fehler beim Zugriff auf den Schlüsselbund: { $detail }
     .text = Auf den Schlüsselbund des Systems kann nicht zugegriffen werden.
 ng-config-file-missing = Die Konfigurationsdatei „{ $path }“ wurde nicht gefunden.
 ng-config-reset-done = Die bisherigen Einstellungen wurden nach „{ $path }“ verschoben.
+ng-config-reset-failed = Die Einstellungen konnten nicht zurückgesetzt werden. Prüfen Sie, ob der Einstellungsordner beschreibbar ist.
 ng-secrets-not-persistent = Kein Schlüsselbund verfügbar: Passwörter werden nur bis zum Beenden von PIDA gespeichert.
 
 ## Konfiguration: Lesen von PDF-Over.config (`pida_config::LegacyWarning::code`)
@@ -765,6 +766,8 @@ ng-open-missing =
 ng-batch-done = { $signed } von { $total } Dokumenten signiert.
 ng-batch-nothing-to-sign = Im Stapel ist kein Dokument zum Signieren bereit.
 ng-batch-output-folder-required = Bitte wählen Sie vor dem Start einen Ordner für die signierten Dokumente.
+ng-batch-still-saving = Das vorige Dokument wird noch gespeichert – bitte gleich noch einmal starten.
+ng-document-changed = Die Datei wurde seit der Anzeige geändert. Bitte öffnen und prüfen Sie sie vor dem Signieren.
 ng-batch-aborted =
     { $signed ->
         [0] Stapel abgebrochen – es wurde noch kein Dokument signiert.
@@ -821,7 +824,7 @@ ng-ui-about-logo = PIDA-Symbol
 ng-ui-about-version-date = Version { $version } · { $date }
 ## Update in der App (ADR 0004 Nachtrag 34): Gründe des Kerns nach „Update nicht möglich: “ (klein, ohne Punkt)
 ng-update-install-signature = die Signatur des Update-Pakets ist ungültig – es wurde verworfen
-ng-update-install-busy = gerade wird signiert – bitte danach erneut versuchen
+ng-update-install-busy = es wird gerade signiert oder ein Ergebnis ist noch nicht gespeichert – bitte danach erneut versuchen
 ng-update-install-failed = die Installation ist hier nicht möglich (Rechte oder Speicherplatz); bitte von der Release-Seite installieren
 ng-ui-update-install-now = Jetzt aktualisieren
 ng-ui-update-install-retry = Erneut versuchen
@@ -853,7 +856,7 @@ ng-ui-about-release-notes = Versionshinweise
 ng-ui-about-source = Quellcode
 ng-ui-about-privacy = Datenschutz
 ng-ui-about-license =
-    Diese Software wird von A-SIT unter den Bedingungen der EUPL-1.2 frei zur Verfügung gestellt; der Lizenztext liegt dem Programm bei. Lizenzbedingungen unter <a>https://technology.a-sit.at/lizenzbedingungen/</a>. Technischer Support unter <a href="mailto:pida@a-sit.at">pida@a-sit.at</a>.
+    Diese Software wird von A-SIT unter den Bedingungen der EUPL-1.2 frei zur Verfügung gestellt; der Lizenztext liegt dem Programm bei. Lizenzbedingungen unter <a>https://github.com/a-sit/pida/blob/main/LICENSE</a>. Technischer Support unter <a href="mailto:pida@a-sit.at">pida@a-sit.at</a>.
 
     Enthaltene Drittkomponenten stehen unter eigenen Lizenzen, die mit der EUPL vereinbar sind – siehe „Drittlizenzen anzeigen“.
 ng-ui-about-not-official = PIDA ist ein Open-Source-Projekt von A-SIT und kein offizielles Produkt der Republik Österreich oder der A-Trust GmbH. „ID Austria“ ist eine Marke der Republik Österreich; die Bezeichnung nennt nur das unterstützte Signaturverfahren.

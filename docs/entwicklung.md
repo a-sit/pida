@@ -374,7 +374,9 @@ ist deshalb nicht Teil der Workspace-Lints.
 
 ## 10. Release-Grundgerüst
 
-Noch kein Release-Workflow; die Bausteine stehen fest:
+Ein Tag `v*` startet `.github/workflows/release-bundles.yml` (Desktop-Pakete, Update-Signaturen); Android und iOS bauen
+`tools/build-android-release.sh` und `tools/build-ios-appstore.sh` lokal. Die Startprüfung blockiert unter macOS und
+Windows, weil daraus Update-Pakete entstehen. Bausteine:
 
 1. **Version** in `[workspace.package] version` (SemVer), Tag `vX.Y.Z` auf `main`; Changelog-Eintrag.
 2. **Build** je Plattform mit `--release --locked` (Profil: `lto = "thin"`, `codegen-units = 1`,

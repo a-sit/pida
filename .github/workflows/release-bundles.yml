@@ -216,7 +216,8 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Startprüfung (Kern + WebView, PIDA_SMOKE=1)
-        continue-on-error: ${{ runner.os != 'macOS' }}
+        # blockiert, wo Update-Pakete entstehen (macOS, Windows): Ein Paket, das nicht startet, wird nicht signiert
+        continue-on-error: ${{ runner.os == 'Linux' }}
         timeout-minutes: 3
         env:
           PIDA_SMOKE: "1"

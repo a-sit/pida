@@ -42,7 +42,7 @@ describe('Signierkarte: Schritte und Stepper', () => {
     expect(userField).toHaveAttribute('autocapitalize', 'none');
     await user.type(pw, 'kurz');
     await user.click(within(dialog).getByRole('button', { name: 'Anmelden' }));
-    expect(within(dialog).getByText('Eingegebenes Passwort ist zu kurz!')).toBeInTheDocument();
+    expect(within(dialog).getByText('Das Passwort ist zu kurz.')).toBeInTheDocument();
     expect(mock.dispatched).toEqual([]);
     await user.type(pw, '-lang');
     await user.click(within(dialog).getByRole('checkbox', { name: /Daten merken/ }));

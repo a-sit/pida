@@ -52,6 +52,13 @@ export function embedCaller(): Caller | null {
   return caller;
 }
 
+let handedOver: () => boolean = () => false;
+
+/** Gehört das zuletzt geöffnete Dokument der fremden Seite? Dann geht das Ergebnis dorthin statt in den Download. */
+export function currentIsHandedOver(): boolean {
+  return handedOver();
+}
+
 /** Für `useSyncExternalStore`. */
 export function subscribeCaller(cb: () => void): () => void {
   listeners.add(cb);
@@ -123,6 +130,9 @@ export function connectEmbed(host: EmbedHost, win: Window = window): ((view: Vie
     for (const [index, id] of docOf) if (id === doc) return index;
     return -1;
   };
+  handedOver = () => indexOfDoc(lastDoc) >= 0;
+  /** Hat der Benutzer auch eigene Dokumente geöffnet? Dann darf die Seite das Fenster am Ende nicht schließen. */
+  let own = false;
 
   return (view) => {
     const items = view.batch?.items ?? [];
@@ -153,6 +163,10 @@ export function connectEmbed(host: EmbedHost, win: Window = window): ((view: Vie
     loading = view.step.step === 'loading';
     if (expired && !loading) mapped = true;
     if (current) lastDoc = current.id;
+    if (mapped) {
+      const handed = new Set(docOf.values());
+      own ||= items.some((it) => !handed.has(it.doc)) || (!!current && !handed.has(current.id));
+    }
     // einzelnes Dokument: Das Ergebnis steht auf der Seite „Signiert“, in `done` kommt es erst beim Weitergehen
     if (view.step.step === 'output' && view.step.result.path && !view.step.result.save_pending) {
       const index = indexOfDoc(lastDoc);
@@ -183,7 +197,7 @@ export function connectEmbed(host: EmbedHost, win: Window = window): ((view: Vie
     }
     if (caller && caller.returned !== sent.size) setCaller({ ...caller, returned: sent.size });
     if (sent.size === inputs.length && inputs.length > 0) {
-      port.postMessage({ type: 'done' });
+      port.postMessage({ type: 'done', keepOpen: own });
       port = null;
     }
   };

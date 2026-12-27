@@ -329,10 +329,6 @@
   font-size: var(--fs-13);
   color: var(--c-text-3);
 }
-.alt-note {
-  color: var(--c-success);
-  font-weight: var(--fw-medium);
-}
 .fido-key {
   position: relative;
   display: grid;

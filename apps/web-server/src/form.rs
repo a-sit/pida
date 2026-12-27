@@ -4,11 +4,21 @@
 
 /// Felder als `(Name, Wert)`; unbekannte Kodierung → leer.
 pub fn fields(content_type: &str, body: &[u8]) -> Vec<(String, Vec<u8>)> {
+    collect(content_type, body, None)
+}
+
+/// Nur das erste Feld `name`; alles andere wird nicht kopiert (Anfragen aus dem Netz: viele winzige Felder brauchten
+/// sonst ein Vielfaches des Rumpfs).
+pub fn single_field(content_type: &str, body: &[u8], name: &str) -> Option<Vec<u8>> {
+    collect(content_type, body, Some(name)).pop().map(|(_, v)| v)
+}
+
+fn collect(content_type: &str, body: &[u8], only: Option<&str>) -> Vec<(String, Vec<u8>)> {
     let lower = content_type.to_ascii_lowercase();
     if lower.starts_with("application/x-www-form-urlencoded") {
-        urlencoded(body)
+        urlencoded(body, only)
     } else if lower.starts_with("multipart/form-data") {
-        boundary(content_type).map(|b| multipart(body, &b)).unwrap_or_default()
+        boundary(content_type).map(|b| multipart(body, &b, only)).unwrap_or_default()
     } else {
         Vec::new()
     }
@@ -49,15 +59,19 @@ pub fn percent_decode(s: &[u8]) -> Vec<u8> {
     out
 }
 
-fn urlencoded(body: &[u8]) -> Vec<(String, Vec<u8>)> {
+fn urlencoded(body: &[u8], only: Option<&str>) -> Vec<(String, Vec<u8>)> {
     body.split(|&b| b == b'&')
         .filter(|p| !p.is_empty())
-        .map(|pair| {
+        .filter_map(|pair| {
             let mut it = pair.splitn(2, |&b| b == b'=');
             let k = percent_decode(it.next().unwrap_or_default());
+            if only.is_some_and(|n| n.as_bytes() != k) {
+                return None;
+            }
             let v = percent_decode(it.next().unwrap_or_default());
-            (String::from_utf8_lossy(&k).into_owned(), v)
+            Some((String::from_utf8_lossy(&k).into_owned(), v))
         })
+        .take(if only.is_some() { 1 } else { usize::MAX })
         .collect()
 }
 
@@ -75,7 +89,7 @@ fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     (from..=hay.len() - needle.len()).find(|&i| &hay[i..i + needle.len()] == needle)
 }
 
-fn multipart(body: &[u8], boundary: &str) -> Vec<(String, Vec<u8>)> {
+fn multipart(body: &[u8], boundary: &str, only: Option<&str>) -> Vec<(String, Vec<u8>)> {
     let delim = format!("--{boundary}").into_bytes();
     let mut out = Vec::new();
     let Some(mut pos) = find(body, &delim, 0) else { return out };
@@ -95,8 +109,11 @@ fn multipart(body: &[u8], boundary: &str) -> Vec<(String, Vec<u8>)> {
                     .map(str::trim)
                     .find_map(|p| p.strip_prefix("name=").map(|v| v.trim_matches('"').to_owned()))
             });
-            if let Some(name) = name {
+            if let Some(name) = name.filter(|n| only.is_none_or(|o| o == n)) {
                 out.push((name, part[split + 4..].to_vec()));
+                if only.is_some() {
+                    break;
+                }
             }
         }
         pos = next;
@@ -116,6 +133,9 @@ mod tests {
         );
         assert_eq!(field(&f, "XMLResponse"), Some(&b"<a b=\"c\"/>"[..]));
         assert_eq!(field(&f, "x"), Some(&b"1 2"[..]));
+        let ct = "application/x-www-form-urlencoded";
+        assert_eq!(single_field(ct, b"a=1&x=1+2&x=3", "x").as_deref(), Some(&b"1 2"[..]));
+        assert_eq!(single_field(ct, b"a=1", "x"), None);
         assert_eq!(percent_decode(b"%4"), b"%4");
         assert_eq!(percent_decode(b"100%"), b"100%");
     }

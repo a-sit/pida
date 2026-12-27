@@ -20,7 +20,8 @@ PROPS="${PIDA_ANDROID_KEYSTORE_PROPERTIES:-$HOME/.pida-release/keystore.properti
 cd "$ROOT"
 # shellcheck disable=SC1091
 PIDA_RELEASE_REMAP=1 source tools/env.sh
-[ -d tools/pdfium/android/jniLibs/arm64-v8a ] || tools/fetch-pdfium.sh --jnilibs
+# immer abgleichen (tools/pdfium.lock): sonst bliebe nach einem PDFium-Update die alte Bibliothek im Paket
+tools/fetch-pdfium.sh --jnilibs
 tools/third-party-notices.sh --pdfium android-arm64 --out target/notices-android
 
 cd apps/app

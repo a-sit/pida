@@ -10,7 +10,7 @@
 
 PIDA signiert PDF-Dokumente elektronisch – mit **ID Austria**, am Desktop auch mit einer **Chipkarte** oder
 einem **Keystore** (PKCS#12). PIDA ist ein funktional gleichwertiger Nachbau von
-[PDF-Over](https://technology.a-sit.at/pdf-over/), dem PDF-Signaturwerkzeug von A-SIT – aber **ohne Java**:
+[PDF-Over](https://technology.a-sit.at/software/pdf-over/), dem PDF-Signaturwerkzeug von A-SIT – aber **ohne Java**:
 ein Rust-Kern mit einer schlanken Oberfläche (Tauri 2) für **Windows, macOS, Linux und Android** – und als
 **[PIDA Web](#pida-web-im-browser)** direkt im Browser, ohne Installation. Die
 Signaturen entstehen wie bei PDF-Over nach dem **PDF-AS-Verfahren** (Signaturblock und Profile aus PDF-AS).
@@ -389,7 +389,7 @@ den Installern und Paketen (Windows, macOS, Linux, iOS) ist A-SIT.
 
 **PIDA – PDF signing with ID Austria.** PIDA signs PDF documents with **ID Austria** and, on the desktop, also
 with a **smart card** (via locally installed smart-card software) or a **PKCS#12 keystore**. It is a
-functionally equivalent re-implementation of [PDF-Over](https://technology.a-sit.at/pdf-over/) by A-SIT –
+functionally equivalent re-implementation of [PDF-Over](https://technology.a-sit.at/en/software/pdf-over/) by A-SIT –
 **without Java**: a Rust core with a thin Tauri 2 interface for **Windows, macOS, Linux and Android**, and as
 **PIDA Web** right in the browser.
 Signatures follow the **PDF-AS method**, just like PDF-Over. Licensed under the **EUPL-1.2**.

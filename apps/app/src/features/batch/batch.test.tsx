@@ -945,3 +945,16 @@ describe('Wortlaut je Signiermittel (Mobile-Check 16.10.2026, Nachtrag 12: Signe
     expect(dialog).toHaveTextContent('Das Passwort wird vergessen.');
   });
 });
+
+describe('„Vor dem Signieren prüfen“ im Stapel', () => {
+  it('zeigt vor dem Start je Dokument, wo die Signatur hinkommt; „Abbrechen“ startet nichts', async () => {
+    const s = settings();
+    const { mock, user } = await openBatch({ settings: { ...s, accessibility: { ...s.accessibility, check_before_sign: true } } });
+    await user.click(screen.getByRole('button', { name: /^Alle signieren/ }));
+    const dialog = await screen.findByRole('dialog', { name: '3 Dokumente signieren' });
+    const list = within(dialog).getByRole('region', { name: 'Wo die Signaturen hinkommen' });
+    expect(within(list).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Angebot_2026-118.pdf: automatisch platziert', 'Auftragsbestaetigung_4711.pdf: im QR-Platzhalter', 'Vertrag.pdf: automatisch platziert']);
+    await user.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    expect(mock.dispatched.some((e) => e.type === 'start_batch')).toBe(false);
+  });
+});

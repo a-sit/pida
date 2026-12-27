@@ -585,6 +585,35 @@ async fn fido2_pin_required_asks_for_pin_and_retries() {
     assert!(server.requests().iter().any(|r| is(r, "POST", "fido.aspx")));
 }
 
+/// Vorübergehend gesperrt (dritte falsche PIN): Der nächste Versuch schickt die alte PIN nicht noch einmal.
+#[tokio::test]
+async fn fido2_wrong_pin_is_not_sent_again_after_block() {
+    let server = MockServer::start(fido_server(false)).await;
+    let provider = Arc::new(PinFido2 {
+        inner: FakeFido2::new(vec![
+            Err(Fido2Error::PinRequired),
+            Err(Fido2Error::PinAuthBlocked),
+            Err(Fido2Error::PinRequired),
+            Ok(FakeFido2::assertion()),
+        ]),
+        pins: std::sync::Mutex::new(Vec::new()),
+    });
+    let backend = backend(&server, |c| c.fido2 = Some(provider.clone()));
+    let broker = Arc::new(ScriptedBroker::new([
+        login_reply(PASSWORD, false),
+        ScriptedReply::Pending,
+        ScriptedReply::Secret("0000".into()),
+        ScriptedReply::Pending,
+        ScriptedReply::Form(FormAnswer::StartFido2),
+        ScriptedReply::Pending,
+        ScriptedReply::Secret("1234".into()),
+        ScriptedReply::Pending,
+    ]));
+    let mut session = open(&backend, &broker).await;
+    session.certificate().await.unwrap();
+    assert_eq!(*provider.pins.lock().unwrap(), vec![None, Some("0000".to_string()), None, Some("1234".to_string())]);
+}
+
 #[tokio::test]
 async fn fido2_pin_required_without_pin_support_shows_coded_hint() {
     let server = MockServer::start(fido_server(false)).await;

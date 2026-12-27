@@ -878,6 +878,10 @@ pub const MSG_BATCH_DONE: &str = "ng-batch-done";
 pub const MSG_BATCH_NOTHING_TO_SIGN: &str = "ng-batch-nothing-to-sign";
 /// Meldungs-ID: vor dem Start einen Ordner wählen („jedes Mal fragen“ bzw. kein vorhandener Ordner).
 pub const MSG_BATCH_OUTPUT_FOLDER_REQUIRED: &str = "ng-batch-output-folder-required";
+/// Stapelstart, solange ein Ergebnis des abgebrochenen Laufs noch geschrieben wird
+pub const MSG_BATCH_STILL_SAVING: &str = "ng-batch-still-saving";
+/// Warnung im Stapellauf: Datei seit der Anzeige geändert – erst ansehen (`NeedsReview`), nie ungesehen signieren
+pub const MSG_DOCUMENT_CHANGED: &str = "ng-document-changed";
 /// Meldungs-ID: Stapel abgebrochen (`$signed`).
 pub const MSG_BATCH_ABORTED: &str = "ng-batch-aborted";
 /// Meldungs-ID: nach „Dokument überspringen“ kann eine offene Anfrage in der App bis zu ihrem Ablauf

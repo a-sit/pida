@@ -14,31 +14,36 @@
 //! DataURL (`https://<host>/api/sl/data/<id>`) erreichen können. Gespeichert wird nichts; SL-Inhalte liegen nur bis zur
 //! Weitergabe im Speicher und werden nicht protokolliert.
 
+mod budget;
 mod form;
 mod mock;
 mod relay;
 
+use std::collections::HashMap;
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Incoming;
-use hyper::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
+use hyper::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 
-use crate::relay::{Relay, RelayError, Reply};
+use tokio::sync::Semaphore;
+
+use crate::budget::{Budget, Permit};
+use crate::relay::{Answer, Command, Relay, RelayError, Reply};
 
 /// Produktiv-Endpunkt von A-Trust (SL-HTTPS-Binding).
 const ATRUST_ENDPOINT: &str = "https://service.a-trust.at/mobile/https-security-layer-request/default.aspx";
-/// Höchstgröße der SL-Antwort von A-Trust an die DataURL.
-const MAX_DATA_URL_BODY: usize = 4 << 20;
+/// Höchstgröße der SL-Antwort von A-Trust an die DataURL (Zertifikat bzw. CMS ohne Dokument: einige 10 KB).
+const MAX_DATA_URL_BODY: usize = 1 << 20;
 /// Höchstgröße eines Befehls der Seite (Dokument als Base64): A-Trust nimmt höchstens 20 MB an (der Kern lehnt
 /// größere PDFs schon beim Laden ab, `MAX_DOCUMENT_BYTES`), Base64 macht daraus knapp 27 MB.
 const MAX_COMMAND_BODY: usize = 28 << 20;
@@ -49,13 +54,47 @@ const BODY_TIMEOUT: Duration = Duration::from_secs(120);
 /// Pause nach einem Fehler beim Annehmen einer Verbindung (z. B. keine freien Dateideskriptoren).
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 
+/// Speicher für Befehle (mit Dokument): insgesamt und je Client. `MemoryMax` im Dienst liegt über der Summe.
+const COMMAND_BUDGET: (usize, usize) = (384 << 20, 192 << 20);
+/// Speicher für SL-Antworten: insgesamt und je Client. Getrennt, damit Uploads laufende Signaturen nicht aufhalten.
+const ANSWER_BUDGET: (usize, usize) = (128 << 20, 32 << 20);
+/// Höchstzahl gleichzeitiger Verbindungen (je Sitzung wartet eine von A-Trust und eine der Seite).
+const MAX_CONNECTIONS: usize = 4096;
+
 struct App {
+    /// Speicher für Befehle
+    budget: Budget,
+    /// Speicher für SL-Antworten
+    answers: Budget,
+    /// Proxys auf anderen Rechnern, deren `X-Forwarded-For` gilt
+    trusted_proxies: Vec<IpAddr>,
+    /// Hinweis auf einen nicht eingetragenen Proxy schon protokolliert
+    proxy_hint: std::sync::Once,
+    /// gelesene Dateien der Oberfläche mit ihrem Stand (viele Abrufe teilen sich den Inhalt)
+    files: Mutex<HashMap<PathBuf, (String, Bytes)>>,
     dir: PathBuf,
     relay: Relay,
     sl_endpoint: String,
     /// `Content-Security-Policy` der Oberfläche ([`page_csp`])
     page_csp: String,
     mock: Option<mock::MockAtrust>,
+}
+
+impl App {
+    fn new(dir: PathBuf, trusted_proxies: Vec<IpAddr>, sl_endpoint: String, mock: Option<mock::MockAtrust>) -> App {
+        App {
+            budget: Budget::new(COMMAND_BUDGET.0, COMMAND_BUDGET.1),
+            answers: Budget::new(ANSWER_BUDGET.0, ANSWER_BUDGET.1),
+            trusted_proxies,
+            proxy_hint: std::sync::Once::new(),
+            files: Mutex::default(),
+            dir,
+            relay: Relay::default(),
+            page_csp: page_csp(&sl_endpoint),
+            sl_endpoint,
+            mock,
+        }
+    }
 }
 
 type Resp = Response<Full<Bytes>>;
@@ -88,6 +127,26 @@ async fn read_body(req: Request<Incoming>, limit: usize) -> Result<(String, Vec<
         Ok(Err(_)) => Err(StatusCode::PAYLOAD_TOO_LARGE),
         Err(_) => Err(StatusCode::REQUEST_TIMEOUT),
     }
+}
+
+/// Wie [`read_body`], aber erst mit freiem Platz im Speicher des Clients und aller (`Content-Length`, sonst `limit`).
+async fn read_counted(
+    budget: &Budget,
+    client: IpAddr,
+    req: Request<Incoming>,
+    limit: usize,
+) -> Result<(String, Vec<u8>, Permit), StatusCode> {
+    let declared = req.headers().get(CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
+    if declared.is_some_and(|n: usize| n > limit) {
+        return Err(StatusCode::PAYLOAD_TOO_LARGE);
+    }
+    let Some(mut permit) = budget.acquire(client, declared.unwrap_or(limit)).await else {
+        tracing::warn!("Speicher für Anfragen ausgeschöpft");
+        return Err(StatusCode::SERVICE_UNAVAILABLE);
+    };
+    let (content_type, body) = read_body(req, limit).await?;
+    permit.shrink(body.len());
+    Ok((content_type, body, permit))
 }
 
 fn bearer(req: &Request<Incoming>) -> String {
@@ -189,17 +248,31 @@ fn page_headers(mut r: Resp, csp: &str) -> Resp {
     r
 }
 
-/// Adresse des Clients für die Grenzen je Client. Hinter dem TLS-Proxy (Verbindung von der eigenen Maschine) steht
-/// sie im letzten Eintrag von `X-Forwarded-For` – den hängt der Proxy selbst an, frühere Einträge kann der Client
+/// Adresse des Clients für die Grenzen je Client. Hinter dem TLS-Proxy (Verbindung von der eigenen Maschine oder von
+/// einem eingetragenen Proxy, `--trusted-proxy`) steht sie im letzten Eintrag von `X-Forwarded-For` – den hängt der Proxy selbst an, frühere Einträge kann der Client
 /// frei erfinden. Direkte Verbindungen zählen mit ihrer eigenen Adresse; der Kopf wird dann nicht beachtet.
-fn client_ip(peer: IpAddr, forwarded_for: Option<&str>) -> IpAddr {
-    if !peer.is_loopback() {
+fn client_ip(peer: IpAddr, forwarded_for: Option<&str>, trusted: &[IpAddr]) -> IpAddr {
+    let peer = peer.to_canonical();
+    if !peer.is_loopback() && !trusted.contains(&peer) {
         return peer;
     }
     forwarded_for.and_then(|v| v.rsplit(',').next()).and_then(|last| last.trim().parse().ok()).unwrap_or(peer)
 }
 
-async fn static_file(dir: &Path, uri_path: &str, if_none_match: Option<&str>, csp: &str) -> Resp {
+/// Inhalt einer Datei der Oberfläche, je Dateistand nur einmal im Speicher.
+async fn cached_file(app: &App, path: &Path, etag: Option<&str>) -> std::io::Result<Bytes> {
+    let files = || app.files.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some((_, data)) = files().get(path).filter(|(tag, _)| Some(tag.as_str()) == etag) {
+        return Ok(data.clone());
+    }
+    let data = Bytes::from(tokio::fs::read(path).await?);
+    if let Some(tag) = etag {
+        files().insert(path.to_owned(), (tag.to_owned(), data.clone()));
+    }
+    Ok(data)
+}
+
+async fn static_file(app: &App, uri_path: &str, if_none_match: Option<&str>) -> Resp {
     let rel = uri_path.trim_start_matches('/');
     // Ordner (`/`, `/einfach-signieren/`): dessen Startseite
     let index;
@@ -216,7 +289,7 @@ async fn static_file(dir: &Path, uri_path: &str, if_none_match: Option<&str>, cs
     if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
         return status(StatusCode::NOT_FOUND);
     }
-    let path = dir.join(rel);
+    let path = app.dir.join(rel);
     let etag = match tokio::fs::metadata(&path).await {
         Ok(meta) if meta.is_file() => etag_for(&meta),
         // Ordner ohne Schrägstrich (`/einfach-signieren`): dorthin weiterleiten, sonst stimmen die Adressen
@@ -239,7 +312,7 @@ async fn static_file(dir: &Path, uri_path: &str, if_none_match: Option<&str>, cs
         *r.status_mut() = StatusCode::NOT_MODIFIED;
         r
     } else {
-        match tokio::fs::read(&path).await {
+        match cached_file(app, &path, etag.as_deref()).await {
             Ok(data) => respond(StatusCode::OK, content_type_for(&path), data),
             Err(_) => return status(StatusCode::NOT_FOUND),
         }
@@ -252,7 +325,7 @@ async fn static_file(dir: &Path, uri_path: &str, if_none_match: Option<&str>, cs
     if uri_path == "/pida.js" {
         r.headers_mut().insert("Access-Control-Allow-Origin", "*".parse().expect("konstant"));
     }
-    page_headers(r, csp)
+    page_headers(r, &app.page_csp)
 }
 
 async fn handle(app: Arc<App>, peer: IpAddr, req: Request<Incoming>) -> Result<Resp, Infallible> {
@@ -266,8 +339,18 @@ async fn handle(app: Arc<App>, peer: IpAddr, req: Request<Incoming>) -> Result<R
             serde_json::json!({ "sl_endpoint": app.sl_endpoint }).to_string(),
         )),
         (&Method::POST, ["api", "sl", "sessions"]) => {
-            let forwarded = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok());
-            match app.relay.create(client_ip(peer, forwarded)) {
+            // der Proxy hängt an: maßgeblich ist die letzte Zeile (unlesbar = kein brauchbarer Eintrag)
+            let forwarded =
+                req.headers().get_all("x-forwarded-for").iter().next_back().map(|v| v.to_str().unwrap_or_default());
+            let client = client_ip(peer, forwarded, &app.trusted_proxies);
+            if forwarded.is_some() && client == peer.to_canonical() && !peer.is_loopback() {
+                app.proxy_hint.call_once(|| {
+                    tracing::warn!(
+                        "Proxy {peer} ist nicht eingetragen (PIDA_WEB_TRUSTED_PROXY): alle seine Clients zählen als einer"
+                    );
+                });
+            }
+            match app.relay.create(client) {
                 Ok((id, token)) => no_store(respond(
                     StatusCode::OK,
                     "application/json",
@@ -280,15 +363,31 @@ async fn handle(app: Arc<App>, peer: IpAddr, req: Request<Incoming>) -> Result<R
         (&Method::POST, ["api", "sl", "data", id]) => {
             let id = (*id).to_owned();
             // unbekannte Sitzung: gleich die Abschlussseite, ohne den Rumpf anzunehmen
-            match if app.relay.exists(&id) { read_body(req, MAX_DATA_URL_BODY).await.map(Some) } else { Ok(None) } {
+            let (receiving, client) = match app.relay.begin_answer(&id) {
+                Ok(r) => r,
+                Err(RelayError::NotFound) => return Ok(api_response(no_store(final_page(false)))),
+                Err(e) => return Ok(api_response(relay_status(e))),
+            };
+            match read_counted(&app.answers, client, req, MAX_DATA_URL_BODY).await {
                 Err(code) => status(code),
-                Ok(None) => no_store(final_page(false)),
-                Ok(Some((ct, body))) => {
-                    let fields = form::fields(&ct, &body);
-                    match form::field(&fields, "XMLResponse") {
+                Ok((ct, body, mut permit)) => {
+                    let xml = form::single_field(&ct, &body, "XMLResponse");
+                    // gehalten wird nur die Antwort selbst, nicht der Rumpf
+                    drop(body);
+                    drop(receiving);
+                    match xml {
                         None => status(StatusCode::BAD_REQUEST),
-                        Some(xml) => match app.relay.deliver(&id, xml.to_vec()).await {
-                            Reply::Command(cmd) => no_store(respond(StatusCode::OK, "text/xml; charset=UTF-8", cmd)),
+                        Some(xml) => match app
+                            .relay
+                            .deliver(&id, {
+                                permit.shrink(xml.len());
+                                Answer::new(xml, permit)
+                            })
+                            .await
+                        {
+                            Reply::Command(cmd) => {
+                                no_store(respond(StatusCode::OK, "text/xml; charset=UTF-8", Bytes::from_owner(cmd)))
+                            }
                             Reply::Finish => no_store(final_page(true)),
                             Reply::Abort => no_store(final_page(false)),
                         },
@@ -299,7 +398,7 @@ async fn handle(app: Arc<App>, peer: IpAddr, req: Request<Incoming>) -> Result<R
         (&Method::GET, ["api", "sl", "sessions", id, "response"]) => {
             let token = bearer(&req);
             match app.relay.take_response(id, &token).await {
-                Ok(Some(xml)) => no_store(respond(StatusCode::OK, "text/xml; charset=UTF-8", xml)),
+                Ok(Some(xml)) => no_store(respond(StatusCode::OK, "text/xml; charset=UTF-8", Bytes::from_owner(xml))),
                 Ok(None) => no_store(status(StatusCode::NO_CONTENT)),
                 Err(e) => relay_status(e),
             }
@@ -307,15 +406,16 @@ async fn handle(app: Arc<App>, peer: IpAddr, req: Request<Incoming>) -> Result<R
         (&Method::POST, ["api", "sl", "sessions", id, "command"]) => {
             let id = (*id).to_owned();
             let token = bearer(&req);
-            // erst prüfen, dann lesen: ohne gültige Sitzung nimmt der Server keine 28 MB an
-            if !app.relay.is_authorized(&id, &token) {
-                return Ok(api_response(relay_status(RelayError::NotFound)));
-            }
-            match read_body(req, MAX_COMMAND_BODY).await {
+            // erst prüfen, dann lesen: ohne gültige Sitzung und wartendes A-Trust nimmt der Server keine 28 MB an
+            let (_upload, client) = match app.relay.begin_command(&id, &token) {
+                Ok(upload) => upload,
+                Err(e) => return Ok(api_response(relay_status(e))),
+            };
+            match read_counted(&app.budget, client, req, MAX_COMMAND_BODY).await {
                 Err(code) => status(code),
-                Ok((_, body)) => match String::from_utf8(body) {
+                Ok((_, body, permit)) => match String::from_utf8(body) {
                     Err(_) => status(StatusCode::BAD_REQUEST),
-                    Ok(xml) => match app.relay.command(&id, &token, xml) {
+                    Ok(xml) => match app.relay.command(&id, &token, Command::new(xml, permit)) {
                         Ok(()) => status(StatusCode::NO_CONTENT),
                         Err(e) => relay_status(e),
                     },
@@ -348,7 +448,7 @@ async fn handle(app: Arc<App>, peer: IpAddr, req: Request<Incoming>) -> Result<R
         }
         (&Method::GET | &Method::HEAD, _) if !path.starts_with("/api/") => {
             let if_none_match = req.headers().get(IF_NONE_MATCH).and_then(|v| v.to_str().ok());
-            static_file(&app.dir, &path, if_none_match, &app.page_csp).await
+            static_file(&app, &path, if_none_match).await
         }
         _ => status(StatusCode::NOT_FOUND),
     };
@@ -367,6 +467,17 @@ struct Args {
     sl_endpoint: Option<String>,
     mock_keystore: Option<PathBuf>,
     mock_password: String,
+    trusted_proxies: Vec<IpAddr>,
+}
+
+/// Liste von Proxy-Adressen (`10.0.0.5, 2001:db8::5`); leer = keine. Nur IP-Adressen, keine Namen.
+fn parse_proxies(list: &str) -> Result<Vec<IpAddr>, String> {
+    list.split([',', ' '])
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            s.parse::<IpAddr>().map(|ip| ip.to_canonical()).map_err(|_| format!("Proxy „{s}“ ist keine IP-Adresse"))
+        })
+        .collect()
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -376,6 +487,7 @@ fn parse_args() -> Result<Args, String> {
         sl_endpoint: None,
         mock_keystore: None,
         mock_password: String::new(),
+        trusted_proxies: parse_proxies(&std::env::var("PIDA_WEB_TRUSTED_PROXY").unwrap_or_default())?,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -384,6 +496,7 @@ fn parse_args() -> Result<Args, String> {
             "--bind" => a.bind = value()?.parse().map_err(|e| format!("--bind: {e}"))?,
             "--dir" => a.dir = value()?.into(),
             "--sl-endpoint" => a.sl_endpoint = Some(value()?),
+            "--trusted-proxy" => a.trusted_proxies = parse_proxies(&value()?)?,
             "--mock-atrust" => a.mock_keystore = Some(value()?.into()),
             "--mock-password" => a.mock_password = value()?,
             "-V" | "--version" => {
@@ -391,7 +504,7 @@ fn parse_args() -> Result<Args, String> {
                 std::process::exit(0);
             }
             "-h" | "--help" => {
-                return Err("pida-web-server [--bind ADR] [--dir DIST] [--sl-endpoint URL] [--mock-atrust P12 --mock-password PW]".into());
+                return Err("pida-web-server [--bind ADR] [--dir DIST] [--sl-endpoint URL] [--trusted-proxy IP[,IP]] [--mock-atrust P12 --mock-password PW]".into());
             }
             other => return Err(format!("unbekanntes Argument {other}")),
         }
@@ -430,13 +543,15 @@ async fn main() {
         (None, Some(_)) => "/mock-atrust/sl".to_owned(),
         (None, None) => ATRUST_ENDPOINT.to_owned(),
     };
-    let page_csp = page_csp(&sl_endpoint);
-    let app = Arc::new(App { dir: args.dir, relay: Relay::default(), sl_endpoint, page_csp, mock });
-    let sweeper = app.relay.clone();
+    let app = Arc::new(App::new(args.dir, args.trusted_proxies, sl_endpoint, mock));
+    let connections = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    let sweeper = Arc::clone(&app);
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(60)).await;
-            sweeper.sweep();
+            sweeper.relay.sweep();
+            sweeper.budget.sweep();
+            sweeper.answers.sweep();
         }
     });
     let listener = tokio::net::TcpListener::bind(args.bind).await.unwrap_or_else(|e| {
@@ -445,6 +560,7 @@ async fn main() {
     });
     println!("PIDA (Web) auf http://{}/", args.bind);
     loop {
+        let slot = Arc::clone(&connections).acquire_owned().await.expect("wird nie geschlossen");
         let (stream, peer) = match listener.accept().await {
             Ok((stream, peer)) => (stream, peer.ip()),
             Err(e) => {
@@ -456,6 +572,7 @@ async fn main() {
         };
         let app = Arc::clone(&app);
         tokio::spawn(async move {
+            let _slot = slot;
             let service = service_fn(move |req| handle(Arc::clone(&app), peer, req));
             let _ = http1::Builder::new()
                 .timer(TokioTimer::new())
@@ -476,14 +593,27 @@ mod tests {
         let direct: IpAddr = "203.0.113.7".parse().unwrap();
         let client: IpAddr = "198.51.100.4".parse().unwrap();
         // hinter dem Proxy: letzter Eintrag (vom Proxy angehängt), erfundene Einträge davor zählen nicht
-        assert_eq!(client_ip(local, Some("198.51.100.4")), client);
-        assert_eq!(client_ip(local, Some("10.0.0.1, 198.51.100.4")), client);
-        assert_eq!(client_ip("::1".parse().unwrap(), Some("2001:db8::1")), "2001:db8::1".parse::<IpAddr>().unwrap());
+        assert_eq!(client_ip(local, Some("198.51.100.4"), &[]), client);
+        assert_eq!(client_ip(local, Some("10.0.0.1, 198.51.100.4"), &[]), client);
+        assert_eq!(
+            client_ip("::1".parse().unwrap(), Some("2001:db8::1"), &[]),
+            "2001:db8::1".parse::<IpAddr>().unwrap()
+        );
         // ohne bzw. mit unlesbarem Kopf: die Verbindung selbst
-        assert_eq!(client_ip(local, None), local);
-        assert_eq!(client_ip(local, Some("unbekannt")), local);
+        assert_eq!(client_ip(local, None, &[]), local);
+        assert_eq!(client_ip(local, Some("unbekannt"), &[]), local);
         // direkte Verbindung: der Kopf kommt vom Client und wird nicht beachtet
-        assert_eq!(client_ip(direct, Some("198.51.100.4")), direct);
+        assert_eq!(client_ip(direct, Some("198.51.100.4"), &[]), direct);
+        // eingetragener Proxy auf einem anderen Rechner
+        let proxies = parse_proxies("203.0.113.7, 2001:db8::7").unwrap();
+        assert_eq!(client_ip(direct, Some("10.0.0.1, 198.51.100.4"), &proxies), client);
+        assert_eq!(client_ip("::ffff:203.0.113.7".parse().unwrap(), Some("198.51.100.4"), &proxies), client);
+        assert_eq!(
+            client_ip("203.0.113.8".parse().unwrap(), Some("198.51.100.4"), &proxies).to_string(),
+            "203.0.113.8"
+        );
+        assert_eq!(parse_proxies(""), Ok(Vec::new()));
+        assert!(parse_proxies("proxy.example.at").is_err(), "nur IP-Adressen");
     }
 
     #[tokio::test]
@@ -493,9 +623,10 @@ mod tests {
         std::fs::write(dir.join("index.html"), "start").expect("Datei");
         std::fs::write(dir.join("pida.js"), "export {}").expect("Datei");
         std::fs::write(dir.join("einfach-signieren/index.html"), "demo").expect("Datei");
+        let app = Arc::new(App::new(dir.clone(), Vec::new(), "/mock-atrust/sl".into(), None));
         let get = |path: &'static str| {
-            let dir = dir.clone();
-            async move { static_file(&dir, path, None, "default-src 'self'").await }
+            let app = Arc::clone(&app);
+            async move { static_file(&app, path, None).await }
         };
         assert_eq!(get("/").await.status(), StatusCode::OK);
         let demo = get("/einfach-signieren/").await;
@@ -505,6 +636,10 @@ mod tests {
         let redirect = get("/einfach-signieren").await;
         assert_eq!(redirect.status(), StatusCode::PERMANENT_REDIRECT);
         assert_eq!(redirect.headers()["Location"], "/einfach-signieren/");
+        // neuer Dateistand (Update bei laufendem Dienst): nicht der alte aus dem Speicher
+        std::fs::write(dir.join("index.html"), "neuer start").expect("Datei");
+        let body = get("/").await.into_body().collect().await.expect("Rumpf").to_bytes();
+        assert_eq!(&body[..], b"neuer start");
         // nur die Schnittstelle selbst dürfen fremde Seiten als Modul laden
         assert_eq!(get("/pida.js").await.headers()["Access-Control-Allow-Origin"], "*");
         assert_eq!(get("/fehlt/").await.status(), StatusCode::NOT_FOUND);

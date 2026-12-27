@@ -1028,14 +1028,18 @@ impl CoreTask {
         packages.has(target).then_some((target, latest))
     }
 
-    /// Läuft gerade eine Signatur (auch im Stapel bzw. beim Fortsetzen)? Dann wird nicht neu gestartet.
+    /// Läuft gerade eine Signatur (auch im Stapel bzw. beim Fortsetzen) oder ist ein Ergebnis noch nicht gespeichert
+    /// (Speichern-Dialog, Rückfrage, geparkt, Schreiben nach „Stapel abbrechen“)? Dann wird nicht neu gestartet.
     fn signing_in_progress(&self) -> bool {
-        matches!(
-            self.state,
-            pida_workflow::State::Signing { .. }
-                | pida_workflow::State::BatchSigning { .. }
-                | pida_workflow::State::Resuming { .. }
-        )
+        let writing = self.state.queue().and_then(|q| q.batch.as_ref()).is_some_and(|b| b.writing.is_some());
+        writing
+            || matches!(
+                self.state,
+                pida_workflow::State::Signing { .. }
+                    | pida_workflow::State::BatchSigning { .. }
+                    | pida_workflow::State::Resuming { .. }
+                    | pida_workflow::State::Output { saved: None, .. }
+            )
     }
 
     /// `ViewState::update_install`.

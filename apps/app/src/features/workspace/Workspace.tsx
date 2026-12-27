@@ -33,6 +33,7 @@ import { SignCheck } from './SignCheck';
 import { signerChoice } from './signers';
 import { Pages } from './Pages';
 import { useOverlapOptions } from './overlap';
+import { afterPendingInput } from './pendingInput';
 import { activeBlock, announceText, displayPages, isAutoPlaced, layoutPages, offeredField, PAGE_PAD, PT_TO_PX, visiblePages, ZOOM_STEPS } from './placement';
 import { Thumbnails } from './Thumbnails';
 import './workspace.css';
@@ -310,10 +311,12 @@ function WorkspaceView({ doc }: { doc: DocumentView }) {
   const check = a11y.check_before_sign && doc.phase === 'editing';
   const sign = useCallback(() => {
     if (!view.actions.sign) return;
-    if (check) {
-      setCoach(false);
-      setChecking(true);
-    } else proceed();
+    afterPendingInput(() => {
+      if (check) {
+        setCoach(false);
+        setChecking(true);
+      } else proceed();
+    });
   }, [view.actions.sign, check, proceed]);
   // ⌘↵ folgt dem Hauptknopf: im Stapel „Alle signieren“ (Nachtrag 37), sonst dieses Dokument
   const inStack = stackInfo(view) !== null;

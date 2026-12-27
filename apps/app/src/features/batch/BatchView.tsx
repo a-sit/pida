@@ -28,6 +28,7 @@ import { isMobile, type BackendId, type BatchFlowView, type BatchItemView, type 
 import { AccessButton, Badge, Button, Details, IconButton, keyShortcut, Progress, Spinner } from '../../ui/controls';
 import { DialogHeader } from '../../ui/Dialog';
 import { IconAlert, IconCheckCircle, IconClock, IconDownload, IconFolder, IconInfo, IconLayers, IconLock, IconPlus, IconSignature, IconTarget, IconTrash } from '../../ui/Icons';
+import { accessibilityOf } from '../accessibility';
 import { PrivacyNote } from '../settings';
 import { formatSize } from '../workspace/placement';
 import { SignerChip } from '../workspace/SignerChip';
@@ -70,13 +71,15 @@ export function BatchView({ batch, mode = 'page', onClose }: { batch: BatchViewD
   const summary = running ? null : batch.summary;
   const choice = signerChoice(view);
 
+  const checkFirst = accessibilityOf(view).check_before_sign;
   const start = useCallback(
     (backend: BackendId) => {
       setChip({ open: false, sign: false });
-      if (needsStartDialog(batch)) setStarting(backend);
+      // „Vor dem Signieren prüfen“ gilt auch im Stapel: erst die Liste, wo die Signaturen hinkommen
+      if (checkFirst || needsStartDialog(batch)) setStarting(backend);
       else void dispatch({ type: 'start_batch', backend, docs: signableDocs(batch), output_dir: null, on_existing: 'keep_both' });
     },
-    [batch, dispatch],
+    [batch, dispatch, checkFirst],
   );
 
   // „Alle signieren“ (Knopf, ⌘↵): mit gewähltem Signiermittel sofort, sonst das Menü des Konto-Chips (ohne
